@@ -234,7 +234,7 @@ export function ContractsCard({
           {([["amount", "受注金額（円）"], ["gross_profit", "粗利（P）"], ["units", "台数"]] as const).map(([k, label]) => (
             <label key={k} className="block">
               <div className="mb-1 text-xs text-slate-500">{label}</div>
-              <input type="number" min={0} step={k === "gross_profit" ? "any" : 1} inputMode={k === "gross_profit" ? "decimal" : "numeric"} className={inputCls} value={draft[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
+              <input type="number" min={k === "gross_profit" ? undefined : 0} step={k === "gross_profit" ? "any" : 1} inputMode={k === "gross_profit" ? "decimal" : "numeric"} className={inputCls} value={draft[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
             </label>
           ))}
         </div>

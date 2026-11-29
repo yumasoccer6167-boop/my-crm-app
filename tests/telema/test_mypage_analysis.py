@@ -46,9 +46,9 @@ def test_自己クローズと自己ユーザーで切り替えて集計する(c
 
     r = api('/mypage/analysis?scope=user')[1]
     s = r['summary']
-    assert (s['orders'], s['deals'], s['gross_profit'], s['units']) == (4, 3, 450_000, 7)                        # 営業担当 または 台数担当が自分
-    assert s['avg_gross_profit'] == 150_000 and s['units_per_deal'] == 3.5
-    assert s['monthly_gross_profit'] == 150_000 and round(s['monthly_units'], 2) == round(7 / 3, 2)
+    assert (s['orders'], s['deals'], s['gross_profit'], s['units']) == (4, 3, 150_000, 7)                        # 営業担当 または 台数担当が自分。粗利は営業担当の分だけ（B は別の人）、台数は台数担当の分（B の4台は自分）
+    assert s['avg_gross_profit'] == 75_000 and s['units_per_deal'] == 3.5
+    assert s['monthly_gross_profit'] == 50_000 and round(s['monthly_units'], 2) == round(7 / 3, 2)
     assert {i['name']: i['orders'] for i in r['industries']} == {'保育園': 2, '幼稚園': 1, '未設定': 1}
 
     assert api('/mypage/analysis?scope=all')[0] == 400

@@ -1,15 +1,17 @@
 """協会カルテ。協会1件の、加盟施設数・加盟法人数・業種別の施設数・ユーザー数とユーザー率、会長名・役員名、協会HPのリンク。
 数字は協会の組織図（association_overview）と同じ数え方：下位の協会の加盟施設も含み、同じ施設・同じ法人は1回だけ数える。
-会長名・役員名・協会HPのリンクは、カルテに直接入力する（管理者・マネージャー）。顧客カルテで会長・役員に印を付けた担当者も、あわせて出す。"""
+会長名・役員名・協会HPのリンクは、カルテに直接入力する（管理者・マネージャー）。顧客カルテで会長・役員に印を付けた担当者も、あわせて出す。
+賛助会員制度の有無と、有りのときの企業も登録できる（企業は競合カルテと同じ表。competitors.py）。"""
 from collections import Counter
 
 from flask import jsonify
 
 from .association_overview import _descendants
 from .common import ASSOCIATION, audit
+from .competitors import set_supporters, supporters_of
 from .context import ApiError, body, current_user, db, not_found, require_role
 from .routes import bp
-from .validate import Str, parse, parse_id
+from .validate import Enum, Str, StrList, parse, parse_id
 
 PROFILE_FIELDS = {
     'website_url': Str(max=500, pattern=r'https?://\S+', pattern_msg='http:// か https:// で始まるURLを入力してください', nullable=True),
@@ -17,11 +19,15 @@ PROFILE_FIELDS = {
     'officer_names': Str(max=2000, nullable=True),
 }
 NO_INDUSTRY = '未設定'
+SUPPORTERS_BODY = {
+    'supporter_system': Enum(('yes', 'no'), nullable=True),      # null は「未確認」
+    'companies': StrList(item_max=200, optional=True),
+}
 
 
 def _karte(d, id):
     a = d.first(
-        f'''SELECT id, name, is_active, parent_id, is_top_level, prefecture, website_url, chair_name, officer_names, updated_at
+        f'''SELECT id, name, is_active, parent_id, is_top_level, prefecture, website_url, chair_name, officer_names, supporter_system, updated_at
               FROM {ASSOCIATION.master} WHERE id = %s''', (id,))
     if not a:
         raise not_found('加盟協会')
@@ -76,6 +82,7 @@ def _karte(d, id):
         'industries': industries,
         'chairs': [p for p in people if p['is_association_chair']],
         'officers': [p for p in people if p['is_association_officer'] and not p['is_association_chair']],
+        'supporters': supporters_of(d, id),
     }
 
 
@@ -99,4 +106,17 @@ def update_association_karte(id):
         raise not_found('加盟協会')
     d.run(f'UPDATE {ASSOCIATION.master} SET {", ".join(f"{k} = %s" for k in b)}, updated_at = telema_now() WHERE id = %s', [*b.values(), id])
     audit(d, current_user()['id'], 'update', 'association_karte', id, dict(before), b)
+    return jsonify(_karte(d, id))
+
+
+@bp.put('/associations/<id>/supporters')
+def update_association_supporters(id):
+    """賛助会員制度の有無と、有りのときの企業を保存する（管理者・マネージャー）。企業は名前の一覧で、競合カルテと同じ名前は結びつく"""
+    require_role('admin', 'manager')
+    id = parse_id(id)
+    b = parse(SUPPORTERS_BODY, body())
+    d = db()
+    if not d.first(f'SELECT id FROM {ASSOCIATION.master} WHERE id = %s', (id,)):
+        raise not_found('加盟協会')
+    set_supporters(d, current_user(), id, b['supporter_system'], b.get('companies') or [])
     return jsonify(_karte(d, id))

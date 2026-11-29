@@ -384,6 +384,7 @@ def get_company(id):
         'pending_suggestions': d.value("SELECT COUNT(*) FROM telema_ai_suggestions WHERE company_id = %s AND status = 'pending'", (id,)),
         'summary_suggestion': _summary_draft(d, id),
         'contracts': _shared_contracts(d, current_user(), id, org_id),
+        'vendors': _vendors(d, id),                  # 今入っている制作企業（競合企業とサービス）
         **{kind.field: d.all(kind.of_company, (id,)) for kind in TAG_KINDS},
     })
 
@@ -400,6 +401,11 @@ def _shared_contracts(d, user, company_id, org_id):
     for r in rows:
         r['can_edit'] = can_edit_company(user, r.pop('company_assigned_user_id'))
     return rows
+
+
+def _vendors(d, company_id):
+    from .competitors import vendors_of      # competitors はこのモジュールを使うので、ここで読み込む
+    return vendors_of(d, company_id)
 
 
 def _summary_draft(d, company_id):

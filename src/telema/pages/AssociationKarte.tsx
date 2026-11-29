@@ -6,6 +6,7 @@ import { fmtDateTime } from "../lib/format";
 import { useApi } from "../lib/useApi";
 import { useMasters } from "../lib/masters";
 import { AssociationMembers } from "../components/AssociationMembers";
+import { AssociationSupporters } from "../components/AssociationSupporters";
 import { ChairCrown, OfficerCrown } from "../components/CompanyTable";
 import { Button, Card, ErrorBox, inputCls, Loading } from "../components/ui";
 
@@ -21,7 +22,7 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
-/** 協会カルテ：協会1件の加盟施設数・加盟法人数・業種別の施設数・ユーザー率・会長・役員・協会HPのリンク */
+/** 協会カルテ：協会1件の加盟施設数・加盟法人数・業種別の施設数・ユーザー率・会長・役員・協会HPのリンク・賛助会員 */
 export function AssociationKarte() {
   const { id = "" } = useParams();
   const { me } = useMasters();
@@ -53,6 +54,7 @@ export function AssociationKarte() {
               <Industries karte={data} />
               <Profile karte={data} canEdit={canEdit} onSaved={reload} />
             </div>
+            <AssociationSupporters karte={data} canEdit={canEdit} onSaved={reload} />
             <Card title="加盟施設">
               {members.error ? (
                 <ErrorBox message={members.error} onRetry={members.reload} />

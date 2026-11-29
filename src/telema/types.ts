@@ -340,6 +340,8 @@ export type AssociationKarte = {
     website_url: string | null;
     chair_name: string | null;
     officer_names: string | null;
+    /** 賛助会員制度の有無。null は未確認 */
+    supporter_system: "yes" | "no" | null;
     updated_at: string;
     /** 最上位から、この協会までの名前 */
     path: string[];
@@ -355,7 +357,38 @@ export type AssociationKarte = {
   industries: { industry: string; count: number; user_count: number }[];
   chairs: Omit<AssociationPerson, "association_id">[];
   officers: Omit<AssociationPerson, "association_id">[];
+  supporters: AssociationSupporter[];
 };
+/** 賛助会員の企業。competitor_id があるものは競合カルテに登録した企業 */
+export type AssociationSupporter = { id: number; competitor_id: number | null; name: string };
+
+/** 競合企業（競合企業分析の一覧の1行）。導入施設数は、自分が見られる施設のうち、今その企業が入っている施設 */
+export type Competitor = {
+  id: number;
+  name: string;
+  representative_name: string | null;
+  website_url: string | null;
+  facility_count: number;
+  user_facility_count: number;
+  services: { id: number; name: string }[];
+  /** 賛助会員に入っている協会 */
+  associations: { id: number; name: string }[];
+};
+export type CompetitorList = { facility_total: number; items: Competitor[] };
+export type CompetitorKarte = {
+  competitor: { id: number; name: string; representative_name: string | null; website_url: string | null; updated_at: string };
+  services: { id: number; name: string }[];
+  associations: { id: number; name: string; prefecture: string | null }[];
+  /** 商材ごとの導入施設数。name が null は、サービスを入れていない分 */
+  service_usage: { name: string | null; facility_count: number }[];
+  metrics: { facility_count: number; user_facility_count: number };
+  facilities: { vendor_id: number; company_id: number; company_name: string; organization_name: string | null; prefecture: string | null; city: string | null; is_user: number; service_name: string | null; memo: string | null; updated_at: string }[];
+  truncated: boolean;
+};
+export type CompetitorInput = { name?: string; representative_name?: string; website_url?: string; services?: { id?: number; name: string }[]; association_ids?: number[] };
+/** 施設に今入っている制作企業（競合企業とサービス） */
+export type Vendor = { id: number; competitor_id: number; competitor_name: string; service_id: number | null; service_name: string | null; memo: string | null; updated_at: string };
+
 export type AssociationKarteInput = Partial<Pick<AssociationKarte["association"], "website_url" | "chair_name" | "officer_names">>;
 export type AssociationMember = {
   id: number;
@@ -482,6 +515,7 @@ export type CompanyDetailData = {
   pending_suggestions: number;
   summary_suggestion: SummarySuggestion | null;
   contracts: Contract[];
+  vendors: Vendor[];
   associations: Association[];
   list_types: ListType[];
   /** リストを担当者に割り振った記録（タイムラインに「リスト割り振り」として出す） */

@@ -7,6 +7,9 @@ import type {
   Association,
   AssociationKarte,
   AssociationMaster,
+  CompetitorKarte,
+  CompetitorList,
+  Vendor,
   AssigneeMappingItem,
   CallExtraction,
   CallLog,
@@ -78,7 +81,9 @@ type Api = {
   me: { $get: Call<CurrentUser> };
   statuses: { $get: Call<CallStatus[]>; $post: Call<CallStatus>; ":id": { $patch: Call<CallStatus> } };
   users: { $get: Call<UserRow[]> };
-  associations: { $get: Call<AssociationMaster[]>; $post: Call<AssociationMaster>; ":id": { $patch: Call<AssociationMaster>; structure: { $patch: Call<AssociationMaster> }; karte: { $get: Call<AssociationKarte>; $patch: Call<AssociationKarte> } } };
+  associations: { $get: Call<AssociationMaster[]>; $post: Call<AssociationMaster>; ":id": { $patch: Call<AssociationMaster>; structure: { $patch: Call<AssociationMaster> }; karte: { $get: Call<AssociationKarte>; $patch: Call<AssociationKarte> }; supporters: { $put: Call<AssociationKarte> } } };
+  competitors: { $get: Call<CompetitorList>; $post: Call<CompetitorKarte>; ":id": { $get: Call<CompetitorKarte>; $patch: Call<CompetitorKarte>; deactivate: { $post: Call<{ ok: true }> } } };
+  vendors: { ":id": { $patch: Call<Vendor>; deactivate: { $post: Call<{ ok: true }> } } };
   "list-types": { $get: Call<ListType[]>; $post: Call<ListType>; ":id": { $patch: Call<ListType> } };
   sections: { $get: Call<Section[]>; $post: Call<Section>; ":id": { $patch: Call<Section> } };
   "visit-purposes": { $get: Call<VisitPurpose[]>; $post: Call<VisitPurpose>; ":id": { $patch: Call<VisitPurpose> } };
@@ -138,6 +143,7 @@ type Api = {
       $patch: Call<Company>;
       contacts: { $post: Call<Contact> };
       contracts: { $post: Call<Contract> };
+      vendors: { $post: Call<Vendor> };
       associations: { $patch: Call<Association[]> };
       "list-types": { $patch: Call<ListType[]> };
       calls: { $get: Call<CallLog[]>; $post: Call<CallLog> };

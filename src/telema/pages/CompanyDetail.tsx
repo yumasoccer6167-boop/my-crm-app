@@ -13,6 +13,7 @@ import { HeadquartersBadge, SiblingTabs } from "../components/company/SiblingTab
 import { SuccessCasesCard } from "../components/company/SuccessCasesCard";
 import { SummaryCard } from "../components/company/SummaryCard";
 import { TagsRow } from "../components/company/TagsRow";
+import { VendorRow } from "../components/company/VendorRow";
 import { UserTenure } from "../components/company/UserTenure";
 import { Timeline } from "../components/company/Timeline";
 import { Button, Card, ErrorBox, Loading, selectCls, StatusBadge } from "../components/ui";
@@ -41,7 +42,7 @@ export function CompanyDetail() {
 
   if (detail.error) return <ErrorBox message={detail.error} onRetry={detail.reload} />;
   if (!detail.data) return <Loading />;
-  const { company, organization, contacts, contracts, associations, list_types, sources, field_sources, siblings, summary_suggestion, assignments } = detail.data;
+  const { company, organization, contacts, contracts, vendors, associations, list_types, sources, field_sources, siblings, summary_suggestion, assignments } = detail.data;
   const status = statuses.find((s) => s.id === company.status_id);
   const editable = me.role !== "sales" || company.assigned_user_id == null || company.assigned_user_id === me.id;
   const keyContact = contacts[0];
@@ -233,6 +234,7 @@ export function CompanyDetail() {
             sources={field_sources}
             editable={editable}
             onSaved={detail.reload}
+            extraRows={<VendorRow companyId={company.id} vendors={vendors} editable={editable} onSaved={detail.reload} />}
           />
           <ContractsCard
             companyId={company.id}

@@ -168,10 +168,17 @@ def build_report(d, uids, day, base_uid, dept=None, label='最終'):
     share = elapsed / total if total else 0
     need_gp, need_units = tg['gp'] / 10000 * share, tg['units'] * share
     contracts = d.all(
-        '''SELECT c.company_name, ct.product_name, ct.gross_profit, ct.units, ct.contract_date::date AS day
+        '''SELECT c.company_name, ct.product_name, ct.gross_profit, ct.units, ct.contract_date::date AS day, ct.assigned_user_id, ct.units_user_id
              FROM telema_contracts ct JOIN telema_companies c ON c.id = ct.company_id AND c.is_active = 1
-            WHERE ct.is_active = 1 AND ct.assigned_user_id = ANY(%s) AND ct.contract_date::date >= %s AND ct.contract_date::date <= %s
-            ORDER BY ct.contract_date, ct.id''', (uids, month_start, day))
+            WHERE ct.is_active = 1 AND (ct.assigned_user_id = ANY(%s) OR ct.units_user_id = ANY(%s)) AND ct.contract_date::date >= %s AND ct.contract_date::date <= %s
+            ORDER BY ct.contract_date, ct.id''', (uids, uids, month_start, day))
+    # 粗利（P）は営業担当、台数は台数担当（未設定なら営業担当）の成績。この日報の対象の人につかない分は 0 にする
+    for c in contracts:
+        if c['assigned_user_id'] not in uids:
+            c['gross_profit'] = 0
+        if (c['units_user_id'] or c['assigned_user_id']) not in uids:
+            c['units'] = 0
+    contracts = [c for c in contracts if c['assigned_user_id'] in uids or c['gross_profit'] or c['units']]
     act_gp, act_units = sum(c['gross_profit'] or 0 for c in contracts), sum(c['units'] or 0 for c in contracts)
     today_orders = [c for c in contracts if c['day'] == day]
 

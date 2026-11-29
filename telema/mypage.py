@@ -30,7 +30,7 @@ from flask import jsonify, request
 
 from .agenda import agenda_items, month_days
 from .analytics import FIRST, SALES, SCHEDULING_STATUS, _day_bounds, _today, workday_overrides, workdays
-from .common import JST, LIST_TYPE, audit
+from .common import CT_UNITS_OWNER, JST, LIST_TYPE, audit
 from .context import ApiError, body, current_user, db
 from .org import assignments_on, department_tree
 from .routes import bp
@@ -80,9 +80,11 @@ def _actuals(d, ids, day_from, day_to):
         return out
     start, end = _day_bounds(day_from, day_to)
     ct = d.first(
-        '''SELECT COALESCE(SUM(ct.gross_profit), 0)::bigint AS gp, COALESCE(SUM(ct.units), 0)::bigint AS units
+        f'''SELECT COALESCE(SUM(ct.gross_profit) FILTER (WHERE ct.assigned_user_id = ANY(%s)), 0)::bigint AS gp,
+                   COALESCE(SUM(ct.units) FILTER (WHERE {CT_UNITS_OWNER} = ANY(%s)), 0)::bigint AS units
              FROM telema_contracts ct JOIN telema_companies c ON c.id = ct.company_id AND c.is_active = 1
-            WHERE ct.is_active = 1 AND ct.assigned_user_id = ANY(%s) AND ct.contract_date::date >= %s AND ct.contract_date::date <= %s''', (ids, day_from, day_to))
+            WHERE ct.is_active = 1 AND (ct.assigned_user_id = ANY(%s) OR ct.units_user_id = ANY(%s))
+              AND ct.contract_date::date >= %s AND ct.contract_date::date <= %s''', (ids, ids, ids, ids, day_from, day_to))
     out['gross_profit'], out['units'] = ct['gp'], ct['units']
     v = d.first(
         '''SELECT COUNT(*) FILTER (WHERE vp.name = %s)::int AS deals, COUNT(*) FILTER (WHERE vp.name = %s)::int AS first_visits,
@@ -292,10 +294,17 @@ def mypage_analysis():
         raise ApiError(400, 'validation_error', '入力内容に誤りがあります（scope: closed / user のどちらかを指定してください）')
     who = 'ct.assigned_user_id = %s' if scope == 'closed' else '(ct.assigned_user_id = %s OR ct.units_user_id = %s)'
     rows = d.all(
-        f'''SELECT ct.company_id, ct.product_name AS product, ct.contract_date, ct.gross_profit, ct.units,
+        f'''SELECT ct.company_id, ct.product_name AS product, ct.contract_date, ct.gross_profit, ct.units, ct.assigned_user_id, ct.units_user_id,
                    COALESCE(NULLIF(btrim(c.industry), ''), %s) AS industry
               FROM telema_contracts ct JOIN telema_companies c ON c.id = ct.company_id AND c.is_active = 1
              WHERE ct.is_active = 1 AND {who} ORDER BY ct.contract_date, ct.id''', (NO_INDUSTRY, *([user['id']] * (1 if scope == 'closed' else 2))))
+
+    # 粗利（P）は営業担当、台数は台数担当（未設定なら営業担当）の成績。自分につかない分は「入力なし」として数えない
+    for r in rows:
+        if r['assigned_user_id'] != user['id']:
+            r['gross_profit'] = None
+        if (r['units_user_id'] or r['assigned_user_id']) != user['id']:
+            r['units'] = None
 
     products, industries, months = {}, {}, {}
     deals = {}      # 同じ施設・同じ契約日は1契約

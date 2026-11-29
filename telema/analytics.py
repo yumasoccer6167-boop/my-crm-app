@@ -9,7 +9,7 @@ from math import ceil
 
 from flask import jsonify, request
 
-from .common import JST, audit, jst_month_range
+from .common import CT_UNITS_OWNER, JST, audit, jst_month_range
 from .context import ApiError, body, current_user, db, forbidden
 from .routes import bp
 from .validate import Int, parse
@@ -140,9 +140,10 @@ def analytics_pace():
     week_end = min(today + timedelta(days=6 - today.weekday()), month_end)
     target = d.first('SELECT gross_profit, units, deals, first_visits, scheduled, scheduling FROM telema_targets WHERE user_id = %s AND month = %s', (uid, month))
     got = d.first(
-        '''SELECT COALESCE(SUM(gross_profit), 0)::bigint AS gross_profit, COALESCE(SUM(units), 0)::bigint AS units
-             FROM telema_contracts WHERE is_active = 1 AND assigned_user_id = %s AND contract_date::date >= %s AND contract_date::date <= %s''',
-        (uid, month_start, today))
+        '''SELECT COALESCE(SUM(gross_profit) FILTER (WHERE assigned_user_id = %s), 0)::bigint AS gross_profit,
+                  COALESCE(SUM(units) FILTER (WHERE COALESCE(units_user_id, assigned_user_id) = %s), 0)::bigint AS units
+             FROM telema_contracts WHERE is_active = 1 AND (assigned_user_id = %s OR units_user_id = %s) AND contract_date::date >= %s AND contract_date::date <= %s''',
+        (uid, uid, uid, uid, month_start, today))
     over = workday_overrides(d, uid, today, month_end)
     month_days, week_days = workdays(today, month_end, over), workdays(today, week_end, over)
 
@@ -154,8 +155,10 @@ def analytics_pace():
             WHERE cl.is_active = 1 AND cl.record_type = 'visit' AND cl.user_id = %s AND cl.called_at::timestamptz >= %s AND cl.called_at::timestamptz < %s
               AND vp.name IN (%s, %s, %s)''', (uid, start, end, FIRST, USER_VISIT, SALES))
     won = d.first(
-        '''SELECT COALESCE(SUM(gross_profit), 0)::bigint AS gross_profit, COALESCE(SUM(units), 0)::bigint AS units
-             FROM telema_contracts WHERE is_active = 1 AND assigned_user_id = %s AND contract_date::date >= %s AND contract_date::date <= %s''', (uid, since, today))
+        '''SELECT COALESCE(SUM(gross_profit) FILTER (WHERE assigned_user_id = %s), 0)::bigint AS gross_profit,
+                  COALESCE(SUM(units) FILTER (WHERE COALESCE(units_user_id, assigned_user_id) = %s), 0)::bigint AS units
+             FROM telema_contracts WHERE is_active = 1 AND (assigned_user_id = %s OR units_user_id = %s) AND contract_date::date >= %s AND contract_date::date <= %s''',
+        (uid, uid, uid, uid, since, today))
     gp_per_visit, units_per_visit = _ratio(won['gross_profit'], visits), _ratio(won['units'], visits)
     done_today = d.value(
         '''SELECT COUNT(*) FROM telema_call_logs cl JOIN telema_visit_purposes vp ON vp.id = cl.visit_purpose_id
@@ -190,7 +193,10 @@ def actuals(d, uid, date_from, date_to):
     """期間（日付）の実績。uid が None なら全員分。数値分析と、日報の元になる"""
     start, end = _day_bounds(date_from, date_to)
     who_call, who_contract = ('TRUE', []) if uid is None else ('cl.user_id = %s', [uid])
-    who_ct = 'TRUE' if uid is None else 'ct.assigned_user_id = %s'
+    # 契約の数え方：件数・受注金額・粗利は営業担当、台数は台数担当（未設定なら営業担当）の人につく。uid は検証済みの整数なので、そのまま埋め込む
+    by_sales = 'TRUE' if uid is None else f'ct.assigned_user_id = {int(uid)}'
+    by_units = 'TRUE' if uid is None else f'{CT_UNITS_OWNER} = {int(uid)}'
+    who_ct = f'({by_sales} OR {by_units})'
 
     v = d.first(
         f'''SELECT COUNT(*) FILTER (WHERE vp.name = %s)::int AS first_visits, COUNT(*) FILTER (WHERE vp.name = %s)::int AS user_visits,
@@ -212,23 +218,24 @@ def actuals(d, uid, date_from, date_to):
     v.update(reply)
 
     ct = d.first(
-        f'''SELECT COUNT(*)::int AS orders, COALESCE(SUM(ct.amount), 0)::bigint AS amount, COALESCE(SUM(ct.gross_profit), 0)::bigint AS gross_profit,
-                   COALESCE(SUM(ct.units), 0)::bigint AS units,
-                   COALESCE(SUM(ct.amount) FILTER (WHERE ct.units > 0), 0)::bigint AS amount_with_units,
-                   COALESCE(SUM(ct.units) FILTER (WHERE ct.amount IS NOT NULL), 0)::bigint AS units_with_amount,
-                   COUNT(DISTINCT COALESCE('o' || c.organization_id, 'c' || c.id)) FILTER (WHERE ct.amount IS NOT NULL)::int AS corporations,
-                   COALESCE(SUM(ct.amount) FILTER (WHERE ct.amount IS NOT NULL), 0)::bigint AS amount_known
+        f'''SELECT COUNT(*) FILTER (WHERE {by_sales})::int AS orders, COALESCE(SUM(ct.amount) FILTER (WHERE {by_sales}), 0)::bigint AS amount,
+                   COALESCE(SUM(ct.gross_profit) FILTER (WHERE {by_sales}), 0)::bigint AS gross_profit,
+                   COALESCE(SUM(ct.units) FILTER (WHERE {by_units}), 0)::bigint AS units,
+                   COALESCE(SUM(ct.amount) FILTER (WHERE ct.units > 0 AND {by_sales}), 0)::bigint AS amount_with_units,
+                   COALESCE(SUM(ct.units) FILTER (WHERE ct.amount IS NOT NULL AND {by_sales}), 0)::bigint AS units_with_amount,
+                   COUNT(DISTINCT COALESCE('o' || c.organization_id, 'c' || c.id)) FILTER (WHERE ct.amount IS NOT NULL AND {by_sales})::int AS corporations,
+                   COALESCE(SUM(ct.amount) FILTER (WHERE ct.amount IS NOT NULL AND {by_sales}), 0)::bigint AS amount_known
               FROM telema_contracts ct JOIN telema_companies c ON c.id = ct.company_id AND c.is_active = 1
              WHERE ct.is_active = 1 AND ct.contract_date::date >= %s AND ct.contract_date::date <= %s AND {who_ct}''',
-        [date_from, date_to, *([] if uid is None else [uid])])
+        [date_from, date_to])
     products = d.all(
-        f'''SELECT ct.product_name, COUNT(*)::int AS orders, COALESCE(SUM(ct.units), 0)::bigint AS units,
-                   COALESCE(SUM(ct.gross_profit), 0)::bigint AS gross_profit,
-                   AVG(ct.gross_profit)::float8 AS avg_gross_profit, AVG(ct.amount)::float8 AS avg_amount
+        f'''SELECT ct.product_name, COUNT(*) FILTER (WHERE {by_sales})::int AS orders, COALESCE(SUM(ct.units) FILTER (WHERE {by_units}), 0)::bigint AS units,
+                   COALESCE(SUM(ct.gross_profit) FILTER (WHERE {by_sales}), 0)::bigint AS gross_profit,
+                   (AVG(ct.gross_profit) FILTER (WHERE {by_sales}))::float8 AS avg_gross_profit, (AVG(ct.amount) FILTER (WHERE {by_sales}))::float8 AS avg_amount
               FROM telema_contracts ct JOIN telema_companies c ON c.id = ct.company_id AND c.is_active = 1
              WHERE ct.is_active = 1 AND ct.contract_date::date >= %s AND ct.contract_date::date <= %s AND {who_ct}
              GROUP BY ct.product_name ORDER BY gross_profit DESC, ct.product_name''',
-        [date_from, date_to, *([] if uid is None else [uid])])
+        [date_from, date_to])
 
     return {
         'user_id': uid, 'date_from': date_from.isoformat(), 'date_to': date_to.isoformat(),

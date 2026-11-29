@@ -126,7 +126,7 @@ function ItemsEditor({ value, onChange, showWon }: { value: SalesDetail; onChang
               {([["amount", "受注金額（円）", "例：480000"], ["grossProfit", "粗利（P）", "例：15（1万円＝1P）"], ["units", "台数", "例：1"]] as const).map(([k, label, ph]) => (
                 <div key={k}>
                   <div className="mb-1 text-xs text-slate-500">{label}</div>
-                  <input type="number" min={0} step={k === "grossProfit" ? "any" : 1} inputMode={k === "grossProfit" ? "decimal" : "numeric"} value={it[k]} onChange={(e) => set(i, { [k]: e.target.value })} placeholder={ph} className={inputCls} />
+                  <input type="number" min={k === "grossProfit" ? undefined : 0} step={k === "grossProfit" ? "any" : 1} inputMode={k === "grossProfit" ? "decimal" : "numeric"} value={it[k]} onChange={(e) => set(i, { [k]: e.target.value })} placeholder={ph} className={inputCls} />
                 </div>
               ))}
             </div>

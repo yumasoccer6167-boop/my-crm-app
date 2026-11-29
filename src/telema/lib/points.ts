@@ -7,5 +7,5 @@ export const fmtP = (yen: number | null | undefined) => (yen == null ? "—" : `
 /** 円 → 入力欄の文字列（例：150000 → "15"）。未入力は空 */
 export const yenToP = (yen: number | null | undefined) => (yen == null ? "" : String(Number((yen / YEN_PER_P).toFixed(4))));
 
-/** 入力欄のP → 円（小数も可。空は null） */
-export const pToYen = (p: string) => (p.trim() === "" ? null : Math.max(0, Math.round(Number(p) * YEN_PER_P)));
+/** 入力欄のP → 円（小数・マイナスも可。空は null） */
+export const pToYen = (p: string) => (p.trim() === "" ? null : Math.round(Number(p) * YEN_PER_P));

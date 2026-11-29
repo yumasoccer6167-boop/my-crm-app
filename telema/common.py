@@ -7,6 +7,9 @@ from .validate import iso_utc
 
 JST = timezone(timedelta(hours=9))
 
+# 契約の成績の数え方：粗利（P）は営業担当（assigned_user_id）に、台数は台数担当（units_user_id）につく。台数担当が未設定なら営業担当につく
+CT_UNITS_OWNER = 'COALESCE(ct.units_user_id, ct.assigned_user_id)'
+
 
 # 契約情報の取得（営業担当の表示名つき）。会社詳細と契約APIで共有する
 # 施設一覧に出す契約件数（有効な契約情報）。ユーザーなのに契約情報が未登録の施設を一覧で見分けるのに使う

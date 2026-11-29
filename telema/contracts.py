@@ -23,7 +23,7 @@ CONTRACT_BODY = {
     # 課題（集客・採用・クチコミ対策など。選択肢は画面側 src/telema/shared/constants.ts の CONTRACT_ISSUES。増やしても保存済みのデータは壊れないよう、ここでは文字列として受ける）
     # 受注金額・粗利（円）・台数。数値分析の元（未入力は null）
     'amount': Int(min=0, nullable=True, optional=True),
-    'gross_profit': Int(min=0, nullable=True, optional=True),
+    'gross_profit': Int(nullable=True, optional=True),   # 粗利（円）。マイナスも入れられる（値引き・返品など）
     'units': Int(min=0, nullable=True, optional=True),
     # 支払い内容。商品・サーバーの月額（円）と回数（現金一括・自社回収・12〜84回）、CB（キャッシュバック料金・円）
     'product_monthly': Int(min=0, nullable=True, optional=True),

@@ -49,7 +49,7 @@ ITEM_BODY = {
     'server_term': Enum(PAYMENT_TERMS, nullable=True, optional=True),
     'cashback': Int(min=0, nullable=True, optional=True),
     'amount': Int(min=0, nullable=True, optional=True),
-    'gross_profit': Int(min=0, nullable=True, optional=True),
+    'gross_profit': Int(nullable=True, optional=True),   # マイナスも可
     'units': Int(min=0, nullable=True, optional=True),
 }
 # 一覧・タイムラインに付ける、商材の行（sales_items）
@@ -99,7 +99,7 @@ CALL_BODY = {
     'sales_result': Enum(SALES_RESULTS, nullable=True, optional=True),
     'sales_followup_at': IsoDatetime(nullable=True, optional=True),
     'sales_amount': Int(min=0, nullable=True, optional=True),
-    'sales_gross_profit': Int(min=0, nullable=True, optional=True),
+    'sales_gross_profit': Int(nullable=True, optional=True),
     'sales_units': Int(min=0, nullable=True, optional=True),
     # 支払い内容。商品・サーバーの月額（円）と回数、CB（キャッシュバック料金・円）。営業の訪問記録は結果によらず、返事待ち対応は受注のときだけ
     'sales_product_monthly': Int(min=0, nullable=True, optional=True),
@@ -438,7 +438,7 @@ CALL_PATCH = {
     'sales_result': Enum(SALES_RESULTS, nullable=True),
     'sales_followup_at': IsoDatetime(nullable=True),
     'sales_amount': Int(min=0, nullable=True),
-    'sales_gross_profit': Int(min=0, nullable=True),
+    'sales_gross_profit': Int(nullable=True),
     'sales_units': Int(min=0, nullable=True),
     'sales_product_monthly': Int(min=0, nullable=True),
     'sales_product_term': Enum(PAYMENT_TERMS, nullable=True),

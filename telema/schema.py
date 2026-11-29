@@ -734,6 +734,61 @@ CREATE TABLE telema_daily_report_template (
     r"""
 ALTER TABLE telema_call_logs ADD COLUMN appointment_method TEXT CHECK (appointment_method IN ('visit', 'zoom'));
 """,
+    # 38: 商材の行の粗利にマイナスを入れられるようにする（値引き・返品など）。契約・記録側の粗利は元から下限なし
+    r"""
+ALTER TABLE telema_call_items DROP CONSTRAINT IF EXISTS telema_call_items_gross_profit_check;
+""",
+    # 39: 競合企業分析。競合企業のカルテ（代表者名・HP・商材）、協会の賛助会員（制度の有無と企業。協会カルテと競合カルテで同じ表を使う）、
+    #     施設に入っている制作企業（どの競合企業のどのサービスか）。削除は無効化
+    r"""
+ALTER TABLE telema_associations ADD COLUMN supporter_system TEXT CHECK (supporter_system IN ('yes', 'no'));
+CREATE TABLE telema_competitors (
+  id                   SERIAL PRIMARY KEY,
+  name                 TEXT NOT NULL,
+  name_normalized      TEXT NOT NULL,
+  representative_name  TEXT,
+  website_url          TEXT,
+  is_active            INTEGER NOT NULL DEFAULT 1,
+  created_by           INTEGER,
+  created_at           TEXT NOT NULL DEFAULT telema_now(),
+  updated_at           TEXT NOT NULL DEFAULT telema_now()
+);
+CREATE UNIQUE INDEX telema_idx_competitors_name ON telema_competitors(name_normalized) WHERE is_active = 1;
+CREATE TABLE telema_competitor_services (
+  id             SERIAL PRIMARY KEY,
+  competitor_id  INTEGER NOT NULL REFERENCES telema_competitors(id),
+  name           TEXT NOT NULL,
+  is_active      INTEGER NOT NULL DEFAULT 1,
+  created_at     TEXT NOT NULL DEFAULT telema_now()
+);
+CREATE INDEX telema_idx_competitor_services ON telema_competitor_services(competitor_id);
+-- 賛助会員の企業。競合に登録した企業は competitor_id、登録していない企業は company_name（どちらか一方）
+CREATE TABLE telema_association_supporters (
+  id               SERIAL PRIMARY KEY,
+  association_id   INTEGER NOT NULL REFERENCES telema_associations(id),
+  competitor_id    INTEGER REFERENCES telema_competitors(id),
+  company_name     TEXT,
+  name_normalized  TEXT,
+  is_active        INTEGER NOT NULL DEFAULT 1,
+  created_at       TEXT NOT NULL DEFAULT telema_now(),
+  CHECK ((competitor_id IS NULL) <> (company_name IS NULL))
+);
+CREATE INDEX telema_idx_supporters_assoc ON telema_association_supporters(association_id) WHERE is_active = 1;
+CREATE INDEX telema_idx_supporters_competitor ON telema_association_supporters(competitor_id) WHERE is_active = 1;
+CREATE TABLE telema_company_vendors (
+  id             SERIAL PRIMARY KEY,
+  company_id     INTEGER NOT NULL REFERENCES telema_companies(id),
+  competitor_id  INTEGER NOT NULL REFERENCES telema_competitors(id),
+  service_id     INTEGER REFERENCES telema_competitor_services(id),
+  memo           TEXT,
+  is_active      INTEGER NOT NULL DEFAULT 1,
+  created_by     INTEGER,
+  created_at     TEXT NOT NULL DEFAULT telema_now(),
+  updated_at     TEXT NOT NULL DEFAULT telema_now()
+);
+CREATE INDEX telema_idx_vendors_company ON telema_company_vendors(company_id) WHERE is_active = 1;
+CREATE INDEX telema_idx_vendors_competitor ON telema_company_vendors(competitor_id) WHERE is_active = 1;
+""",
 ]
 
 # 部分一致検索を速くする索引（pg_trgm）。拡張を作れない環境では索引なしの ILIKE で動く

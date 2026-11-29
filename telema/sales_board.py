@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from flask import jsonify, request
 
 from .agenda import month_days
-from .common import JST
+from .common import CT_UNITS_OWNER, JST
 from .analytics import _month_arg, workday_overrides, workdays
 from .context import current_user, db
 from .org import _today, assignments_on, department_tree
@@ -73,11 +73,18 @@ def sales_board():
     if cutoff:
         start = iso_utc(datetime(first.year, first.month, first.day, tzinfo=JST))
         for r in d.all(
-                '''SELECT ct.assigned_user_id AS uid, COALESCE(SUM(ct.gross_profit), 0)::bigint AS gp, COALESCE(SUM(ct.units), 0)::bigint AS units, COUNT(*)::int AS n
+                '''SELECT ct.assigned_user_id AS uid, COALESCE(SUM(ct.gross_profit), 0)::bigint AS gp, COUNT(*)::int AS n
                      FROM telema_contracts ct JOIN telema_companies c ON c.id = ct.company_id AND c.is_active = 1
                     WHERE ct.is_active = 1 AND ct.contract_date::date >= %s AND ct.contract_date::date <= %s GROUP BY 1''', (first, cutoff)):
             if r['uid'] in vals:
-                vals[r['uid']].update(act_gp=r['gp'], act_units=r['units'], contracts=r['n'])
+                vals[r['uid']].update(act_gp=r['gp'], contracts=r['n'])
+        # 台数は台数担当につく（未設定なら営業担当）
+        for r in d.all(
+                f'''SELECT {CT_UNITS_OWNER} AS uid, COALESCE(SUM(ct.units), 0)::bigint AS units
+                     FROM telema_contracts ct JOIN telema_companies c ON c.id = ct.company_id AND c.is_active = 1
+                    WHERE ct.is_active = 1 AND ct.contract_date::date >= %s AND ct.contract_date::date <= %s GROUP BY 1''', (first, cutoff)):
+            if r['uid'] in vals:
+                vals[r['uid']]['act_units'] = r['units']
         end = iso_utc(datetime(cutoff.year, cutoff.month, cutoff.day, tzinfo=JST) + timedelta(days=1))
         for r in d.all(
                 '''SELECT cl.user_id AS uid, COUNT(*)::int AS n
