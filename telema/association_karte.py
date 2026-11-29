@@ -1,4 +1,5 @@
-"""協会カルテ。協会1件の、加盟施設数・加盟法人数・業種別の施設数・ユーザー数とユーザー率、会長名・役員名、協会HPのリンク。
+"""協会カルテ。協会1件の、加盟施設数・加盟法人数・業種別の施設数・ユーザー数とユーザー率、粗利・台数、会長名・役員名、協会HPのリンク。
+粗利・台数は、加盟施設に登録された契約情報の合計（全期間）。
 数字は協会の組織図（association_overview）と同じ数え方：下位の協会の加盟施設も含み、同じ施設・同じ法人は1回だけ数える。
 会長名・役員名・協会HPのリンクは、カルテに直接入力する（管理者・マネージャー）。顧客カルテで会長・役員に印を付けた担当者も、あわせて出す。
 賛助会員制度の有無と、有りのときの企業も登録できる（企業は競合カルテと同じ表。competitors.py）。"""
@@ -52,13 +53,20 @@ def _karte(d, id):
     orgs = {r['organization_id'] for r in rows if r['organization_id'] is not None}
     user_rows = [r for r in rows if r['is_user'] == 1]
     user_orgs = {r['organization_id'] for r in user_rows if r['organization_id'] is not None}
-    inds, user_inds = Counter(), Counter()
+    # 加盟施設の契約情報の合計（施設は重複なしなので、契約も1回だけ数える）。粗利はマイナスもある
+    sums = {r['company_id']: r for r in d.all(
+        '''SELECT company_id, COALESCE(SUM(gross_profit), 0)::bigint AS gross_profit, COALESCE(SUM(units), 0)::bigint AS units
+             FROM telema_contracts WHERE is_active = 1 AND company_id = ANY(%s) GROUP BY company_id''', ([r['id'] for r in rows],))}
+    inds, user_inds, gp_inds, unit_inds = Counter(), Counter(), Counter(), Counter()
     for r in rows:
         key = (r['industry'] or '').strip() or NO_INDUSTRY
         inds[key] += 1
         if r['is_user'] == 1:
             user_inds[key] += 1
-    industries = [{'industry': k, 'count': n, 'user_count': user_inds.get(k, 0)}
+        if r['id'] in sums:
+            gp_inds[key] += sums[r['id']]['gross_profit']
+            unit_inds[key] += sums[r['id']]['units']
+    industries = [{'industry': k, 'count': n, 'user_count': user_inds.get(k, 0), 'gross_profit': gp_inds[k], 'units': unit_inds[k]}
                   for k, n in sorted(inds.items(), key=lambda kv: (kv[0] == NO_INDUSTRY, -kv[1], kv[0]))]
 
     people = d.all(
@@ -78,6 +86,8 @@ def _karte(d, id):
             'user_organization_count': len(user_orgs),
             # ユーザー率＝ユーザー法人 ÷ 加盟法人（%）。加盟法人が 0 のときは出さない
             'user_rate': round(len(user_orgs) / len(orgs) * 100, 1) if orgs else None,
+            'gross_profit': sum(s['gross_profit'] for s in sums.values()),      # 円
+            'units': sum(s['units'] for s in sums.values()),
         },
         'industries': industries,
         'chairs': [p for p in people if p['is_association_chair']],

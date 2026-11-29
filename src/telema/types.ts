@@ -353,8 +353,11 @@ export type AssociationKarte = {
     user_facility_count: number;
     user_organization_count: number;
     user_rate: number | null;
+    /** 加盟施設の契約情報の合計（全期間）。粗利は円 */
+    gross_profit: number;
+    units: number;
   };
-  industries: { industry: string; count: number; user_count: number }[];
+  industries: { industry: string; count: number; user_count: number; gross_profit: number; units: number }[];
   chairs: Omit<AssociationPerson, "association_id">[];
   officers: Omit<AssociationPerson, "association_id">[];
   supporters: AssociationSupporter[];

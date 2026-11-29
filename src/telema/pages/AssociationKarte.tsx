@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import type { AssociationKarte as Karte, AssociationKarteInput } from "../types";
 import { api, unwrap } from "../lib/api";
 import { fmtDateTime } from "../lib/format";
+import { fmtP } from "../lib/points";
 import { useApi } from "../lib/useApi";
 import { useMasters } from "../lib/masters";
 import { AssociationMembers } from "../components/AssociationMembers";
@@ -22,7 +23,7 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
-/** 協会カルテ：協会1件の加盟施設数・加盟法人数・業種別の施設数・ユーザー率・会長・役員・協会HPのリンク・賛助会員 */
+/** 協会カルテ：協会1件の加盟施設数・加盟法人数・業種別の施設数・ユーザー率・粗利・台数・会長・役員・協会HPのリンク・賛助会員 */
 export function AssociationKarte() {
   const { id = "" } = useParams();
   const { me } = useMasters();
@@ -49,8 +50,11 @@ export function AssociationKarte() {
               <Stat label="ユーザー施設数" value={num(data.metrics.user_facility_count)} />
               <Stat label="ユーザー法人数" value={num(data.metrics.user_organization_count)} />
               <Stat label="ユーザー率" value={data.metrics.user_rate == null ? "—" : `${data.metrics.user_rate}%`} note="ユーザー法人 ÷ 加盟法人" />
+              <Stat label="粗利" value={fmtP(data.metrics.gross_profit)} note="加盟施設の契約の合計（全期間）" />
+              <Stat label="台数" value={`${num(data.metrics.units)}台`} note="加盟施設の契約の合計（全期間）" />
             </div>
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {/* 業種の表は列が多いので、協会の情報より広くする */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
               <Industries karte={data} />
               <Profile karte={data} canEdit={canEdit} onSaved={reload} />
             </div>
@@ -97,14 +101,17 @@ function Industries({ karte }: { karte: Karte }) {
       {karte.industries.length === 0 ? (
         <p className="py-6 text-center text-sm text-slate-400">加盟施設がまだありません</p>
       ) : (
+        <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-100 text-left text-xs text-slate-500">
               <th className="py-1.5 pr-2 font-medium">業種</th>
-              <th className="w-1/3 py-1.5 pr-2 font-medium" aria-label="施設数のグラフ" />
-              <th className="py-1.5 pr-2 text-right font-medium">施設数</th>
-              <th className="py-1.5 pr-2 text-right font-medium">比率</th>
-              <th className="py-1.5 text-right font-medium">うちユーザー</th>
+              <th className="w-1/6 py-1.5 pr-2 font-medium" aria-label="施設数のグラフ" />
+              <th className="whitespace-nowrap py-1.5 pr-2 text-right font-medium">施設数</th>
+              <th className="whitespace-nowrap py-1.5 pr-2 text-right font-medium">比率</th>
+              <th className="whitespace-nowrap py-1.5 pr-2 text-right font-medium">うちユーザー</th>
+              <th className="whitespace-nowrap py-1.5 pr-2 text-right font-medium">粗利</th>
+              <th className="whitespace-nowrap py-1.5 text-right font-medium">台数</th>
             </tr>
           </thead>
           <tbody>
@@ -118,11 +125,14 @@ function Industries({ karte }: { karte: Karte }) {
                 </td>
                 <td className="py-1.5 pr-2 text-right tabular-nums">{num(i.count)}</td>
                 <td className="py-1.5 pr-2 text-right tabular-nums text-slate-600">{total ? `${((i.count / total) * 100).toFixed(1)}%` : "—"}</td>
-                <td className="py-1.5 text-right tabular-nums">{num(i.user_count)}</td>
+                <td className="py-1.5 pr-2 text-right tabular-nums">{num(i.user_count)}</td>
+                <td className="whitespace-nowrap py-1.5 pr-2 text-right tabular-nums">{fmtP(i.gross_profit)}</td>
+                <td className="py-1.5 text-right tabular-nums">{num(i.units)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </Card>
   );

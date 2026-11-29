@@ -32,8 +32,16 @@ def test_協会カルテは加盟施設_法人_業種別_ユーザー率を下�
     client.api(f'/companies/{f1}/contacts', {'name': 'カルテ会長', 'role': '理事長', 'is_association_chair': True})
     client.api(f'/companies/{f2}/contacts', {'name': 'カルテ役員', 'is_association_officer': True})
 
+    # 契約：f1（保育園）と、両方の協会に入っている f3（幼稚園。マイナスの粗利。1回だけ数える）、f5（下位の協会）。加盟していない施設の契約は入れない
+    outside = make_company(client, 'カルテ外の園', '保育園')
+    for cid, gp, units in ((f1, 400_000, 3), (f2, None, None), (f3, -50_000, 1), (f5, 100_000, 0), (outside, 900_000, 9)):
+        assert client.api(f'/companies/{cid}/contracts', {'product_name': 'Site', 'contract_date': '2026-01-10', 'gross_profit': gp, 'units': units})[0] == 201
+
     status, k = client.api(f'/associations/{top}/karte')
     m = k['metrics']
+    assert (m['gross_profit'], m['units']) == (450_000, 4)
+    assert {i['industry']: (i['gross_profit'], i['units']) for i in k['industries']} == {
+        '保育園': (400_000, 3), '幼稚園': (-50_000, 1), '認定こども園': (100_000, 0), '未設定': (0, 0)}
     assert status == 200 and k['association']['path'] == ['カルテ県協会']
     assert (m['facility_count'], m['own_facility_count'], m['organization_count']) == (5, 3, 3)
     assert (m['user_facility_count'], m['user_organization_count'], m['user_rate']) == (2, 2, 66.7)       # ユーザー法人2 ÷ 加盟法人3
@@ -48,6 +56,7 @@ def test_協会カルテは加盟施設_法人_業種別_ユーザー率を下�
     empty = client.api('/associations', {'name': 'カルテ空協会'})[1]['id']
     e = client.api(f'/associations/{empty}/karte')[1]
     assert (e['metrics']['facility_count'], e['metrics']['user_rate'], e['industries']) == (0, None, [])
+    assert (e['metrics']['gross_profit'], e['metrics']['units']) == (0, 0)
     assert client.api('/associations/999999/karte')[0] == 404
 
 
