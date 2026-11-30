@@ -90,3 +90,25 @@ def test_返事待ち対応は営業結果管理と営業成績表に反映さ�
     a = client.api(f'/analytics?{q}')[1]
     assert (a['visits']['reply_won'], a['visits']['reply_ng'], a['orders']['gross_profit']) == (1, 1, 60000)
     assert abs(a['visits']['fall_rate'] - 1 / 2) < 1e-9
+
+
+def test_初回訪問結果管理の件数と営業時間設定件数は_期間と担当者で絞り_結果の絞り込みには左右されない(client):
+    p = {r['name']: r['id'] for r in client.api('/visit-purposes')[1]}
+    me = client.sql("SELECT id FROM users WHERE username = 'owner'")[0]['id']
+    cid = make_company(client, '初回集計園')
+    q = 'kind=first&date_from=2024-02-01&date_to=2024-02-29'
+    visit(client, cid, p['初回訪問'], '2024-02-01T01:00:00Z', first_result='scheduled', first_followup_at='2024-02-20T01:00:00Z')
+    visit(client, cid, p['初回訪問'], '2024-02-05T01:00:00Z', first_result='no_prospect')
+    visit(client, cid, p['初回訪問'], '2024-02-06T01:00:00Z', first_result='no_prospect')
+    visit(client, cid, p['初回訪問'], '2024-02-07T01:00:00Z')                                          # 結果なしも初回訪問に数える
+    visit(client, cid, p['営業'], '2024-02-08T01:00:00Z', sales_result='ng')                            # 初回訪問以外は数えない
+    visit(client, cid, p['初回訪問'], '2024-03-01T01:00:00Z', first_result='no_prospect')               # 期間外
+
+    body = client.api(f'/sales-results?{q}')[1]
+    assert body['summary'] == {'first_visits': 4, 'scheduled': 1} and len(body['items']) == 4
+    for result, n in (('scheduled', 1), ('no_prospect', 2), ('none', 1)):
+        body = client.api(f'/sales-results?{q}&result={result}')[1]
+        assert body['summary'] == {'first_visits': 4, 'scheduled': 1} and len(body['items']) == n
+    assert client.api(f'/sales-results?{q}&user_id={me}')[1]['summary'] == {'first_visits': 4, 'scheduled': 1}
+    assert client.api(f"/sales-results?{q}&user_id={client.add_user('初回のない人')}")[1]['summary'] == {'first_visits': 0, 'scheduled': 0}
+    assert client.api('/sales-results?kind=sales&date_from=2024-02-01&date_to=2024-02-29')[1]['summary'] is None

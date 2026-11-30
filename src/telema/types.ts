@@ -626,7 +626,14 @@ export type SalesResultItem = {
   later_sales_visits: number;
   later_won: boolean;
 };
-export type SalesResultsData = { items: SalesResultItem[]; truncated: boolean; date_from: string; date_to: string };
+export type SalesResultsData = {
+  items: SalesResultItem[];
+  truncated: boolean;
+  /** 初回訪問結果管理（kind=first）の集計。期間・担当者の中の全件で、結果の絞り込みには左右されない。営業結果管理では null */
+  summary: { first_visits: number; scheduled: number } | null;
+  date_from: string;
+  date_to: string;
+};
 
 /** 営業成績表の1行（営業担当ごと） */
 export type SalesScoreRow = {

@@ -70,6 +70,7 @@ def sales_results():
     kind_sql = "(cl.record_type = 'reply' OR (cl.record_type = 'visit' AND vp.name = %s))" if kind == 'sales' else "(cl.record_type = 'visit' AND vp.name = %s)"
     where = ["cl.is_active = 1", kind_sql, 'cl.called_at::timestamptz >= %s', 'cl.called_at::timestamptz < %s', 'c.is_active = 1', user_sql]
     params = [KINDS[kind], start, end, *user_params]
+    base_clause, base_params = ' AND '.join(where), list(params)        # 結果で絞り込む前（期間・担当者だけ）
     if result:
         col = 'cl.sales_result' if kind == 'sales' else 'cl.first_result'
         where.append(f'{col} IS NULL' if result == 'none' else f'{col} = %s')
@@ -95,7 +96,16 @@ def sales_results():
              WHERE {clause}
              ORDER BY cl.called_at DESC, cl.id DESC LIMIT {LIST_LIMIT + 1}''', params)
     truncated = len(rows) > LIST_LIMIT
-    return jsonify({'items': rows[:LIST_LIMIT], 'truncated': truncated, 'date_from': date_from.isoformat(), 'date_to': date_to.isoformat()})
+    # 初回訪問結果管理の集計（期間・担当者の中の全件。結果の絞り込みや一覧の件数の上限には左右されない）
+    summary = None
+    if kind == 'first':
+        summary = d.first(
+            f'''SELECT COUNT(*)::int AS first_visits, COUNT(*) FILTER (WHERE cl.first_result = 'scheduled')::int AS scheduled
+                  FROM telema_call_logs cl
+                  LEFT JOIN telema_visit_purposes vp ON vp.id = cl.visit_purpose_id
+                  JOIN telema_companies c ON c.id = cl.company_id
+                 WHERE {base_clause}''', base_params)
+    return jsonify({'items': rows[:LIST_LIMIT], 'truncated': truncated, 'summary': summary, 'date_from': date_from.isoformat(), 'date_to': date_to.isoformat()})
 
 
 @bp.get('/sales-scorecard')

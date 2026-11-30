@@ -127,6 +127,8 @@ function ResultList({ kind, query }: { kind: "sales" | "first"; query: { date_fr
   const items = data?.items ?? [];
   const isSales = kind === "sales";
   return (
+    <>
+    {!isSales && !error && data?.summary && <FirstSummary summary={data.summary} loading={loading} />}
     <Card title={`${isSales ? "営業結果管理" : "初回訪問結果管理"}${data ? `（${items.length}${data.truncated ? "件以上" : "件"}）` : ""}`}>
       {error ? (
         <ErrorBox message={error} onRetry={reload} />
@@ -183,6 +185,30 @@ function ResultList({ kind, query }: { kind: "sales" | "first"; query: { date_fr
         </>
       )}
     </Card>
+    </>
+  );
+}
+
+/** 初回訪問の件数・営業時間設定の件数・商談昇華率（期間・担当者で絞り込んだ全件） */
+function FirstSummary({ summary, loading }: { summary: { first_visits: number; scheduled: number }; loading: boolean }) {
+  const items = [
+    { label: "初回訪問件数", value: `${summary.first_visits.toLocaleString()}件`, note: "結果なしの記録も含みます" },
+    { label: "営業時間設定件数", value: `${summary.scheduled.toLocaleString()}件`, note: "初回訪問の結果が「営業時間設定」" },
+    { label: "商談昇華率", value: summary.first_visits === 0 ? "—" : rate(summary.scheduled, summary.first_visits), note: "営業時間設定件数 ÷ 初回訪問件数" },
+  ];
+  return (
+    <div className={`space-y-1 ${loading ? "opacity-50" : ""}`}>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {items.map((i) => (
+          <div key={i.label} className="rounded-lg bg-white px-4 py-3 ring-1 ring-slate-200">
+            <div className="text-xs text-slate-500">{i.label}</div>
+            <div className="mt-0.5 text-2xl font-semibold tabular-nums text-slate-900">{i.value}</div>
+            <div className="text-[11px] text-slate-400">{i.note}</div>
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] text-slate-400">上の3つは期間と担当者で絞り込んだ数字です。「結果」の絞り込みは下の一覧だけに反映されます。</p>
+    </div>
   );
 }
 
