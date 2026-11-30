@@ -58,7 +58,7 @@ def test_部署ごとに目標_必要数_実数_達成率を小計つきで並�
     assert api(f'/companies/{w}/calls', {'record_type': 'reply', 'raw_note': '返事', 'sales_result': 'ng', 'reply_to_id': waiting['id'], 'called_at': '2026-03-09T03:00:00Z'})[0] == 201
     api(f'/targets/{owner}/2026-03', {'gross_profit': 100000, 'units': 1}, method='PUT')
     mine = {x['name']: x for x in api('/sales-board?month=2026-03')[1]['rows']}[client.sql("SELECT display_name FROM users WHERE username = 'owner'")[0]['display_name']]
-    assert (mine['appo_dm'], mine['appo_staff'], mine['deals'], mine['ng'], mine['rate_fall']) == (1, 1, 2, 2, 100.0)
+    assert (mine['appo_dm'], mine['appo_staff'], mine['deals'], mine['ng'], mine['rate_fall']) == (1, 1, 2, 2, 0.0)
     assert by['ボードA']['rate_fall'] is None and by['ボードA']['deals'] == 0
     rows = api('/sales-board?month=2026-03')[1]['rows']
     assert [x['name'] for x in rows][-3:] == ['未所属', '全体 合計'] or [x['name'] for x in rows][-2:] == ['未所属', '全体 合計']

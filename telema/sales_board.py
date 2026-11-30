@@ -5,7 +5,7 @@
  - 実数：契約情報（契約日がその月の初日〜今日／月末）の粗利・台数・契約数と、営業の「受注」の件数（即決受注＋返事待ち対応の受注）
  - 達成率：実数 ÷ 累計必要数（四捨五入後の数）。月間目標が0なら出さない。累計必要数が0のときは、実数も0なら0.0%、あれば出さない
  - 決アポ・担アポ：その月の架電のうち、結果が「初回訪問時間設定」か「アポ獲得」区分のもので、話した相手が決裁者／決裁者以外のもの（数値分析のテレアポと同じ定義）
- - 商談数：その月の、訪問の内容が「営業」の訪問記録の数。落ち率＝NG（返事待ち対応のNGを含む）÷ 商談数。商談数が0なら出さない
+ - 商談数：その月の、訪問の内容が「営業」の訪問記録の数。落ち率＝契約件数（受注の件数）÷ 商談数。商談数が0なら出さない
  （営業P残数・台数残数の現進捗＝実数−累計必要数、月末＝実数−月間目標。足し算の元になる数は画面側で出す）
  所属は、組織図の所属（集計の日時点）。営業（一般）は自分の行だけ"""
 from datetime import datetime, timedelta
@@ -44,7 +44,7 @@ def _add(a, b):
 def _row(kind, level, name, vals, **extra):
     return {'kind': kind, 'level': level, 'name': name, **vals, 'rate_gp': _rate(vals['act_gp'], vals['need_gp'], vals['target_gp']),
             'rate_units': _rate(vals['act_units'], vals['need_units'], vals['target_units']),
-            'rate_fall': round(vals['ng'] / vals['deals'] * 100, 1) if vals['deals'] else None, **extra}
+            'rate_fall': round(vals['orders'] / vals['deals'] * 100, 1) if vals['deals'] else None, **extra}       # 落ち率＝契約件数 ÷ 商談件数
 
 
 @bp.get('/sales-board')

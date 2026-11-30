@@ -129,6 +129,7 @@ function ResultList({ kind, query }: { kind: "sales" | "first"; query: { date_fr
   return (
     <>
     {!isSales && !error && data?.summary && <FirstSummary summary={data.summary} loading={loading} />}
+    {isSales && !error && data?.sales_summary && <SalesSummary summary={data.sales_summary} loading={loading} />}
     <Card title={`${isSales ? "営業結果管理" : "初回訪問結果管理"}${data ? `（${items.length}${data.truncated ? "件以上" : "件"}）` : ""}`}>
       {error ? (
         <ErrorBox message={error} onRetry={reload} />
@@ -191,14 +192,41 @@ function ResultList({ kind, query }: { kind: "sales" | "first"; query: { date_fr
 
 /** 初回訪問の件数・営業時間設定の件数・商談昇華率（期間・担当者で絞り込んだ全件） */
 function FirstSummary({ summary, loading }: { summary: { first_visits: number; scheduled: number }; loading: boolean }) {
-  const items = [
-    { label: "初回訪問件数", value: `${summary.first_visits.toLocaleString()}件`, note: "結果なしの記録も含みます" },
-    { label: "営業時間設定件数", value: `${summary.scheduled.toLocaleString()}件`, note: "初回訪問の結果が「営業時間設定」" },
-    { label: "商談昇華率", value: summary.first_visits === 0 ? "—" : rate(summary.scheduled, summary.first_visits), note: "営業時間設定件数 ÷ 初回訪問件数" },
-  ];
+  return (
+    <SummaryTiles
+      loading={loading}
+      columns="sm:grid-cols-3"
+      items={[
+        { label: "初回訪問件数", value: `${summary.first_visits.toLocaleString()}件`, note: "結果なしの記録も含みます" },
+        { label: "営業時間設定件数", value: `${summary.scheduled.toLocaleString()}件`, note: "初回訪問の結果が「営業時間設定」" },
+        { label: "商談昇華率", value: summary.first_visits === 0 ? "—" : rate(summary.scheduled, summary.first_visits), note: "営業時間設定件数 ÷ 初回訪問件数" },
+      ]}
+    />
+  );
+}
+
+/** 商談件数・契約件数・粗利・台数・落ち率（期間・担当者で絞り込んだ全件） */
+function SalesSummary({ summary, loading }: { summary: { deals: number; contracts: number; gross_profit: number; units: number }; loading: boolean }) {
+  return (
+    <SummaryTiles
+      loading={loading}
+      columns="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+      items={[
+        { label: "商談件数", value: `${summary.deals.toLocaleString()}件`, note: "営業の訪問記録（返事待ち対応は含みません）" },
+        { label: "契約件数", value: `${summary.contracts.toLocaleString()}件`, note: "即決受注と、返事待ち対応の受注" },
+        { label: "粗利", value: fmtP(summary.gross_profit), note: "受注の記録の合計" },
+        { label: "台数", value: `${summary.units.toLocaleString()}台`, note: "受注の記録の合計" },
+        { label: "落ち率", value: summary.deals === 0 ? "—" : rate(summary.contracts, summary.deals), note: "契約件数 ÷ 商談件数" },
+      ]}
+    />
+  );
+}
+
+/** 一覧の上に出す集計の数字 */
+function SummaryTiles({ items, columns, loading }: { items: { label: string; value: string; note: string }[]; columns: string; loading: boolean }) {
   return (
     <div className={`space-y-1 ${loading ? "opacity-50" : ""}`}>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className={`grid gap-3 ${columns}`}>
         {items.map((i) => (
           <div key={i.label} className="rounded-lg bg-white px-4 py-3 ring-1 ring-slate-200">
             <div className="text-xs text-slate-500">{i.label}</div>
@@ -207,7 +235,7 @@ function FirstSummary({ summary, loading }: { summary: { first_visits: number; s
           </div>
         ))}
       </div>
-      <p className="text-[11px] text-slate-400">上の3つは期間と担当者で絞り込んだ数字です。「結果」の絞り込みは下の一覧だけに反映されます。</p>
+      <p className="text-[11px] text-slate-400">上の数字は期間と担当者で絞り込んだものです。「結果」の絞り込みは下の一覧だけに反映されます。</p>
     </div>
   );
 }

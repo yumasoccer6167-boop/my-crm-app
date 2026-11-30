@@ -231,7 +231,7 @@ function Results({ from, to, who }: { from: string; to: string; who: string }) {
           <Stat label="ユーザー訪問件数" value={`${v.user_visits}件`} />
           <Stat label="営業件数" value={`${v.sales_visits}件`} sub={`即決受注 ${v.won} ／ 返事待ち ${v.waiting} ／ 再営業 ${v.resales} ／ NG ${v.ng}`} />
           <Stat label="返事待ち対応" value={`${v.reply_won + v.reply_ng + v.reply_resales}件`} sub={`受注 ${v.reply_won} ／ NG ${v.reply_ng} ／ 再営業 ${v.reply_resales}`} />
-          <Stat label="営業落ち率" value={pct(v.fall_rate)} sub="NG（返事待ち対応を含む）÷ 営業件数" />
+          <Stat label="営業落ち率" value={pct(v.fall_rate)} sub="契約件数（即決受注＋返事待ち対応の受注）÷ 商談（営業）件数" />
         </div>
       </Card>
 

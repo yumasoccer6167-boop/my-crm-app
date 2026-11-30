@@ -105,7 +105,20 @@ def sales_results():
                   LEFT JOIN telema_visit_purposes vp ON vp.id = cl.visit_purpose_id
                   JOIN telema_companies c ON c.id = cl.company_id
                  WHERE {base_clause}''', base_params)
-    return jsonify({'items': rows[:LIST_LIMIT], 'truncated': truncated, 'summary': summary, 'date_from': date_from.isoformat(), 'date_to': date_to.isoformat()})
+    # 営業結果管理の集計（同じく期間・担当者の中の全件）。商談は営業の訪問記録の数（返事待ち対応は同じ商談の続きなので数えない）、
+    # 契約は受注の記録の数（即決受注と、返事待ち対応の受注）。粗利・台数は受注の記録の合計（営業成績表と同じ）
+    sales_summary = None
+    if kind == 'sales':
+        sales_summary = d.first(
+            f'''SELECT COUNT(*) FILTER (WHERE cl.record_type = 'visit')::int AS deals,
+                       COUNT(*) FILTER (WHERE cl.sales_result = 'won')::int AS contracts,
+                       COALESCE(SUM(cl.sales_gross_profit) FILTER (WHERE cl.sales_result = 'won'), 0)::bigint AS gross_profit,
+                       COALESCE(SUM(cl.sales_units) FILTER (WHERE cl.sales_result = 'won'), 0)::bigint AS units
+                  FROM telema_call_logs cl
+                  LEFT JOIN telema_visit_purposes vp ON vp.id = cl.visit_purpose_id
+                  JOIN telema_companies c ON c.id = cl.company_id
+                 WHERE {base_clause}''', base_params)
+    return jsonify({'items': rows[:LIST_LIMIT], 'truncated': truncated, 'summary': summary, 'sales_summary': sales_summary, 'date_from': date_from.isoformat(), 'date_to': date_to.isoformat()})
 
 
 @bp.get('/sales-scorecard')

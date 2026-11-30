@@ -57,7 +57,7 @@ def test_期間の実績は訪問_受注_単価_商材別の粗利_テレアポ�
     assert status_code == 200
     v = body['visits']
     assert {k: v[k] for k in ('first_visits', 'user_visits', 'sales_visits', 'won', 'waiting', 'ng', 'resales')} == {'first_visits': 1, 'user_visits': 1, 'sales_visits': 3, 'won': 1, 'waiting': 1, 'ng': 1, 'resales': 0}
-    assert abs(v['fall_rate'] - 1 / 3) < 1e-9                                                           # 営業落ち率＝NG ÷ 営業件数
+    assert abs(v['fall_rate'] - 1 / 3) < 1e-9                                                           # 営業落ち率＝契約件数 ÷ 営業件数
     o = body['orders']
     # 契約：訪問から自動登録された1件（8/6・金額40万・粗利12万・2台）＋手入力の2件
     assert (o['orders'], o['amount'], o['gross_profit'], o['units']) == (3, 700000, 240000, 3)

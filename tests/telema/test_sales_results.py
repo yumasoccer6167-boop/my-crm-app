@@ -86,7 +86,7 @@ def test_返事待ち対応は営業結果管理と営業成績表に反映さ�
     row = client.api(f'/sales-scorecard?{q}')[1]['items'][0]
     assert {k: row[k] for k in ('sales_visits', 'won', 'waiting', 'reply_won', 'reply_ng', 'reply_resales', 'amount', 'gross_profit', 'units')} == {
         'sales_visits': 2, 'won': 0, 'waiting': 2, 'reply_won': 1, 'reply_ng': 1, 'reply_resales': 0, 'amount': 200000, 'gross_profit': 60000, 'units': 1}
-    # 数値分析にも反映：営業落ち率にNGを含み、受注は契約から数える
+    # 数値分析にも反映：営業落ち率は返事待ち対応の受注も数え、受注は契約から数える
     a = client.api(f'/analytics?{q}')[1]
     assert (a['visits']['reply_won'], a['visits']['reply_ng'], a['orders']['gross_profit']) == (1, 1, 60000)
     assert abs(a['visits']['fall_rate'] - 1 / 2) < 1e-9
@@ -112,3 +112,34 @@ def test_初回訪問結果管理の件数と営業時間設定件数は_期間�
     assert client.api(f'/sales-results?{q}&user_id={me}')[1]['summary'] == {'first_visits': 4, 'scheduled': 1}
     assert client.api(f"/sales-results?{q}&user_id={client.add_user('初回のない人')}")[1]['summary'] == {'first_visits': 0, 'scheduled': 0}
     assert client.api('/sales-results?kind=sales&date_from=2024-02-01&date_to=2024-02-29')[1]['summary'] is None
+
+
+def test_営業結果管理の商談件数_契約件数_粗利_台数は_期間と担当者で絞り_結果の絞り込みには左右されない(client):
+    p = {r['name']: r['id'] for r in client.api('/visit-purposes')[1]}
+    me = client.sql("SELECT id FROM users WHERE username = 'owner'")[0]['id']
+    cid = make_company(client, '営業集計園')
+    q = 'kind=sales&date_from=2024-05-01&date_to=2024-05-31'
+    visit(client, cid, p['営業'], '2024-05-01T01:00:00Z', sales_result='won', sales_product='SP', sales_gross_profit=200000, sales_units=2)
+    waiting = visit(client, cid, p['営業'], '2024-05-02T01:00:00Z', sales_result='waiting', sales_followup_at='2024-05-09T01:00:00Z')
+    visit(client, cid, p['営業'], '2024-05-03T01:00:00Z', sales_result='ng')
+    visit(client, cid, p['営業'], '2024-05-04T01:00:00Z', sales_result='won', sales_product='SP', sales_gross_profit=-50000, sales_units=1)     # マイナスの粗利は引く
+    status, _ = client.api(f'/companies/{cid}/calls', {'record_type': 'reply', 'raw_note': '返事', 'sales_result': 'won', 'sales_product': 'SP', 'sales_gross_profit': 300000,
+                                                       'sales_units': 1, 'reply_to_id': waiting['id'], 'called_at': '2024-05-09T01:00:00Z'})
+    assert status == 201
+    visit(client, cid, p['初回訪問'], '2024-05-10T01:00:00Z')                                                    # 営業以外は数えない
+    visit(client, cid, p['営業'], '2024-06-01T01:00:00Z', sales_result='won', sales_product='SP', sales_units=9)    # 期間外
+
+    expected = {'deals': 4, 'contracts': 3, 'gross_profit': 450000, 'units': 4}          # 返事待ち対応は商談に数えず、その受注は契約に数える
+    body = client.api(f'/sales-results?{q}')[1]
+    assert body['sales_summary'] == expected and body['summary'] is None and len(body['items']) == 5
+    for result in ('won', 'ng', 'none'):
+        assert client.api(f'/sales-results?{q}&result={result}')[1]['sales_summary'] == expected
+    assert client.api(f'/sales-results?{q}&user_id={me}')[1]['sales_summary'] == expected
+    assert client.api(f"/sales-results?{q}&user_id={client.add_user('営業のない人')}")[1]['sales_summary'] == {'deals': 0, 'contracts': 0, 'gross_profit': 0, 'units': 0}
+    assert client.api('/sales-results?kind=first&date_from=2024-05-01&date_to=2024-05-31')[1]['sales_summary'] is None
+
+    # 落ち率はどの画面も「契約件数 ÷ 商談件数」（3 ÷ 4）：数値分析・営業成績ダッシュボード・日報
+    assert client.api('/analytics?date_from=2024-05-01&date_to=2024-05-31')[1]['visits']['fall_rate'] == 0.75
+    board = [x for x in client.api('/sales-board?month=2024-05')[1]['rows'] if x['kind'] == 'member' and x['user_id'] == me]
+    assert (board[0]['deals'], board[0]['orders'], board[0]['rate_fall']) == (4, 3, 75.0)
+    assert '営業落ち率 75%' in client.api(f'/daily-report?date=2024-05-31&user_ids={me}')[1]['text']

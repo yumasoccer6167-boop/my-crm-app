@@ -631,6 +631,8 @@ export type SalesResultsData = {
   truncated: boolean;
   /** 初回訪問結果管理（kind=first）の集計。期間・担当者の中の全件で、結果の絞り込みには左右されない。営業結果管理では null */
   summary: { first_visits: number; scheduled: number } | null;
+  /** 営業結果管理（kind=sales）の集計。絞り込みの扱いは summary と同じ。粗利は円。初回訪問結果管理では null */
+  sales_summary: { deals: number; contracts: number; gross_profit: number; units: number } | null;
   date_from: string;
   date_to: string;
 };

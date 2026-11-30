@@ -4,7 +4,7 @@
  - 累計必要数：営業予算 × 累計稼働 ÷ 総稼動（四捨五入）
  - 実数：その月の初日〜選んだ日の受注（契約情報の契約日）の粗利P・台数
  - 達成率：実数 ÷ 累計必要数（表示している四捨五入後の数。粗利・台数それぞれ）
- - 累計営業件数／累計受注件数／営業落ち率：その月の初日〜選んだ日の「営業」の訪問記録と返事待ち対応から、訪問・Zoom別（返事待ち対応は元の訪問の方法）
+ - 累計営業件数／累計受注件数／営業落ち率：その月の初日〜選んだ日の「営業」の訪問記録と返事待ち対応から、訪問・Zoom別（返事待ち対応は元の訪問の方法）。営業落ち率＝累計受注件数 ÷ 累計営業件数
  - 翌アポ：次の稼働日の営業予定（カレンダー。初回訪問予定は数えない）。メンバーごとに「時刻 場所 or zoom」を並べる（zoom は予定に入れた方法。訪問は施設の市区町村）
  文面の型（フォーマット）は設定で直せる（{{項目}}の差し込み方式。保存がなければ DEFAULT_TEMPLATE）
  対象メンバーは、選んだメンバー（省略は、組織図で自分と同じ部署（課）のメンバー。組織図に所属がなければ旧ユーザーの部署、それもなければ自分だけ）。一般の営業は自分だけ"""
@@ -65,9 +65,9 @@ PLACEHOLDERS = [
     ('累計受注件数', '受注の件数（訪問＋Zoom）'),
     ('訪問受注件数', '受注のうち訪問'),
     ('zoom受注件数', '受注のうちZoom'),
-    ('営業落ち率', '営業のNGの割合（全体）'),
-    ('訪問営業落ち率', '営業のNGの割合（訪問）'),
-    ('zoom営業落ち率', '営業のNGの割合（Zoom）'),
+    ('営業落ち率', '受注件数 ÷ 営業件数（全体）'),
+    ('訪問営業落ち率', '受注件数 ÷ 営業件数（訪問）'),
+    ('zoom営業落ち率', '受注件数 ÷ 営業件数（Zoom）'),
     ('翌アポ件数', '次の稼働日の営業予定の件数（初回訪問予定は数えない）'),
     ('翌アポ一覧', 'メンバーごとの「名前　時刻 場所orzoom」（複数行。場所は施設の市区町村）'),
 ]
@@ -182,25 +182,23 @@ def build_report(d, uids, day, base_uid, dept=None, label='最終'):
     act_gp, act_units = sum(c['gross_profit'] or 0 for c in contracts), sum(c['units'] or 0 for c in contracts)
     today_orders = [c for c in contracts if c['day'] == day]
 
-    # 営業の件数・受注・NG（訪問／Zoom別）。返事待ち対応は、元の訪問の方法に数える
-    cnt = {m: {'n': 0, 'won': 0, 'ng': 0} for m in ('visit', 'zoom')}
+    # 営業の件数・受注（訪問／Zoom別）。返事待ち対応は、元の訪問の方法に数える
+    cnt = {m: {'n': 0, 'won': 0} for m in ('visit', 'zoom')}
     for r in d.all(
-            '''SELECT COALESCE(cl.visit_method, 'visit') AS m, COUNT(*)::int AS n, COUNT(*) FILTER (WHERE cl.sales_result = 'won')::int AS won,
-                      COUNT(*) FILTER (WHERE cl.sales_result = 'ng')::int AS ng
+            '''SELECT COALESCE(cl.visit_method, 'visit') AS m, COUNT(*)::int AS n, COUNT(*) FILTER (WHERE cl.sales_result = 'won')::int AS won
                  FROM telema_call_logs cl JOIN telema_visit_purposes vp ON vp.id = cl.visit_purpose_id JOIN telema_companies c ON c.id = cl.company_id AND c.is_active = 1
                 WHERE cl.is_active = 1 AND cl.record_type = 'visit' AND vp.name = %s AND cl.user_id = ANY(%s) AND cl.called_at >= %s AND cl.called_at < %s
                 GROUP BY 1''', (SALES, uids, start, end)):
-        for k in ('n', 'won', 'ng'):
+        for k in ('n', 'won'):
             cnt[r['m']][k] += r[k]
     for r in d.all(
-            '''SELECT COALESCE(o.visit_method, 'visit') AS m, COUNT(*) FILTER (WHERE cl.sales_result = 'won')::int AS won, COUNT(*) FILTER (WHERE cl.sales_result = 'ng')::int AS ng
+            '''SELECT COALESCE(o.visit_method, 'visit') AS m, COUNT(*) FILTER (WHERE cl.sales_result = 'won')::int AS won
                  FROM telema_call_logs cl JOIN telema_companies c ON c.id = cl.company_id AND c.is_active = 1 LEFT JOIN telema_call_logs o ON o.id = cl.reply_to_id
                 WHERE cl.is_active = 1 AND cl.record_type = 'reply' AND cl.user_id = ANY(%s) AND cl.called_at >= %s AND cl.called_at < %s
                 GROUP BY 1''', (uids, start, end)):
         cnt[r['m']]['won'] += r['won']
-        cnt[r['m']]['ng'] += r['ng']
     v, z = cnt['visit'], cnt['zoom']
-    n_all, won_all, ng_all = v['n'] + z['n'], v['won'] + z['won'], v['ng'] + z['ng']
+    n_all, won_all = v['n'] + z['n'], v['won'] + z['won']
 
     # 翌アポ（次の稼働日の営業予定）。2週間先まで稼働日がなければ翌日
     nxt = next((day + timedelta(days=i) for i in range(1, 15) if is_workday(day + timedelta(days=i), over)), day + timedelta(days=1))
@@ -224,7 +222,7 @@ def build_report(d, uids, day, base_uid, dept=None, label='最終'):
         '達成率': f'{_rate(act_gp / 10000, _round(need_gp), 1)}/{_rate(act_units, _round(need_units), 1)}',
         '累計営業件数': str(n_all), '訪問営業件数': str(v['n']), 'zoom営業件数': str(z['n']),
         '累計受注件数': str(won_all), '訪問受注件数': str(v['won']), 'zoom受注件数': str(z['won']),
-        '営業落ち率': _rate(ng_all, n_all, 0), '訪問営業落ち率': _rate(v['ng'], v['n'], 0), 'zoom営業落ち率': _rate(z['ng'], z['n'], 0),
+        '営業落ち率': _rate(won_all, n_all, 0), '訪問営業落ち率': _rate(v['won'], v['n'], 0), 'zoom営業落ち率': _rate(z['won'], z['n'], 0),
         '翌アポ件数': str(plan_count), '翌アポ一覧': '\n'.join(plan_lines),
     }
     text = render_template(saved_template(d) or DEFAULT_TEMPLATE, values)

@@ -239,8 +239,8 @@ def actuals(d, uid, date_from, date_to):
 
     return {
         'user_id': uid, 'date_from': date_from.isoformat(), 'date_to': date_to.isoformat(),
-        # 営業落ち率＝NG ÷ 営業件数（返事待ち対応でのNGも含む）
-        'visits': {**v, 'fall_rate': _ratio(v['ng'] + v['reply_ng'], v['sales_visits'])},
+        # 営業落ち率＝契約件数（即決受注＋返事待ち対応の受注）÷ 商談（営業の訪問）件数
+        'visits': {**v, 'fall_rate': _ratio(v['won'] + v['reply_won'], v['sales_visits'])},
         'orders': {
             **ct,
             'unit_price': _ratio(ct['amount_with_units'], ct['units_with_amount']),
