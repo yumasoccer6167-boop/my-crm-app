@@ -42,3 +42,19 @@ def test_再コールは担当の施設を日時順に並べ_件数と範囲で�
         client.set_my_role('admin')
     assert client.api('/schedule/done', {'items': [{'kind': 'recall', 'id': a}]})[1]['done'] == 1
     assert [i['company_name'] for i in client.api(f'/recalls?user_id={sid}')[1]['items']] == ['再コール園D', '再コール園C', '再コール園B']
+
+
+def test_バッジ用の件数は自分の担当の再コールだけで_対応済みにすると減る(client):
+    mid = client.sql("SELECT id FROM users WHERE username = 'owner'")[0]['id']
+    base = client.api('/recalls/count')[1]['total']
+    now = datetime.now(timezone.utc)
+    mine, later = make_company(client, 'バッジ園1', mid), make_company(client, 'バッジ園2', mid)
+    others = make_company(client, 'バッジ園他人', client.add_user('バッジの別の営業', 'sales'))
+    nobody = make_company(client, 'バッジ園未割当')
+    for cid, days in ((mine, -1), (later, 40), (others, -1), (nobody, -1)):
+        client.sql('UPDATE telema_companies SET next_call_at = %s WHERE id = %s', ((now + timedelta(days=days)).strftime('%Y-%m-%dT%H:%M:%S.000Z'), cid))
+    status, c = client.api('/recalls/count')
+    assert status == 200 and c['total'] == base + 2                          # 管理者でも、バッジは自分の担当の分
+    assert c == client.api('/recalls')[1]['counts']                          # 一覧の「すべて」と同じ数
+    assert client.api('/schedule/done', {'items': [{'kind': 'recall', 'id': mine}]})[1]['done'] == 1
+    assert client.api('/recalls/count')[1]['total'] == base + 1

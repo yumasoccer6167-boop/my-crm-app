@@ -13,6 +13,26 @@ RANGES = ('all', 'overdue', 'today', 'week')
 LIST_LIMIT = 500
 
 
+def _counts(d, uid):
+    """再コールの件数（uid が None なら全員分）"""
+    today_start, today_end = jst_day_range(0)
+    week_end = jst_day_range(6 - datetime.now(JST).weekday())[1]       # 今週（月〜日）の終わり
+    who, wp = ('TRUE', []) if uid is None else ('c.assigned_user_id = %s', [uid])
+    return d.first(
+        f'''SELECT COUNT(*) FILTER (WHERE c.next_call_at < %s)::int AS overdue,
+                   COUNT(*) FILTER (WHERE c.next_call_at >= %s AND c.next_call_at < %s)::int AS today,
+                   COUNT(*) FILTER (WHERE c.next_call_at < %s)::int AS week,
+                   COUNT(*)::int AS total
+              FROM telema_companies c WHERE c.is_active = 1 AND c.next_call_at IS NOT NULL AND {who}''',
+        [today_start, today_start, today_end, week_end, *wp])
+
+
+@bp.get('/recalls/count')
+def recall_count():
+    """左メニューのバッジ用。自分の担当の再コールの件数だけを返す（一覧は読まない）"""
+    return jsonify(_counts(db(), current_user()['id']))
+
+
 @bp.get('/recalls')
 def list_recalls():
     user, d = current_user(), db()
@@ -31,13 +51,7 @@ def list_recalls():
     today_start, today_end = jst_day_range(0)
     week_end = jst_day_range(6 - datetime.now(JST).weekday())[1]       # 今週（月〜日）の終わり
     who, wp = ('TRUE', []) if uid is None else ('c.assigned_user_id = %s', [uid])
-    counts = d.first(
-        f'''SELECT COUNT(*) FILTER (WHERE c.next_call_at < %s)::int AS overdue,
-                   COUNT(*) FILTER (WHERE c.next_call_at >= %s AND c.next_call_at < %s)::int AS today,
-                   COUNT(*) FILTER (WHERE c.next_call_at < %s)::int AS week,
-                   COUNT(*)::int AS total
-              FROM telema_companies c WHERE c.is_active = 1 AND c.next_call_at IS NOT NULL AND {who}''',
-        [today_start, today_start, today_end, week_end, *wp])
+    counts = _counts(d, uid)
     cond = {'all': 'TRUE', 'overdue': 'c.next_call_at < %s', 'today': 'c.next_call_at >= %s AND c.next_call_at < %s', 'week': 'c.next_call_at < %s'}[rng]
     cp = {'all': [], 'overdue': [today_start], 'today': [today_start, today_end], 'week': [week_end]}[rng]
     items = d.all(

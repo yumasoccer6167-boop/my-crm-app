@@ -6,7 +6,7 @@ import {
   Star, Camera, Upload, Download, Copy, BarChart,
   Sparkles, FileText, ClipboardList, CalendarDays,
   CheckSquare, Square, Mic, LayoutGrid, List,
-  Heart, Briefcase, AlertTriangle, PieChart, User, Link2, XCircle, PhoneCall, Trophy, TrendingUp, Target, Landmark, Swords
+  Heart, Briefcase, AlertTriangle, PieChart, User, Link2, XCircle, PhoneCall, Trophy, TrendingUp, Target, Landmark, Swords, PhoneForwarded
 } from 'lucide-react';
 
 import SuccessCasesView from './SuccessCases';
@@ -27,6 +27,8 @@ const RegionAnalysisApp = lazy(() => import('./telema/RegionAnalysisApp'));
 const AssociationsApp = lazy(() => import('./telema/AssociationsApp'));
 // 競合企業分析（競合企業のカルテ・商材・賛助会員に入っている協会・導入している施設）
 const CompetitorsApp = lazy(() => import('./telema/CompetitorsApp'));
+// 再コール（次回架電が入っている施設の一覧）。テレマリスト内の「再コール」を左メニューにも出したもの
+const RecallsApp = lazy(() => import('./telema/RecallsApp'));
 
 // アプリ更新のお知らせ（内容と更新日時は src/releaseNotes.js）。開いたときだけ読み込む
 const ReleaseNotesModal = lazy(() => import('./ReleaseNotesModal.jsx'));
@@ -2924,6 +2926,27 @@ export default function App() {
     return () => window.removeEventListener('crm:members-changed', load);
   }, [token]);
 
+  // 左メニュー「再コール」のバッジ（自分の担当の再コール件数）。画面の切り替え・テレマリストでの保存・ウィンドウに戻ったときと、1分ごとに数え直す
+  const [recallCount, setRecallCount] = useState(0);
+  useEffect(() => {
+    if (!token) { setRecallCount(0); return undefined; }
+    let alive = true;
+    const load = () => fetch('/api/telema/recalls/count', { headers: { Authorization: `Bearer ${token}` } })
+      .then(res => { if (!res.ok) throw new Error(); return res.json(); })
+      .then(c => { if (alive) setRecallCount(c.total); })
+      .catch(() => {});    // 読めないときは、前の数字のままにする
+    load();
+    const timer = setInterval(load, 60000);
+    window.addEventListener('telema:changed', load);
+    window.addEventListener('focus', load);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener('telema:changed', load);
+      window.removeEventListener('focus', load);
+    };
+  }, [token, activeTab]);
+
   // 既存データに今回追加したテレアポの結果フラグが無ければ一度だけ追記する
   const teleFlagsMigratedRef = useRef(false);
   useEffect(() => {
@@ -2946,6 +2969,7 @@ export default function App() {
     { id: 'my_numbers', icon: <Target className="w-4 h-4" />, label: 'マイページ' },
     { id: 'customers', icon: <Users className="w-4 h-4" />, label: '顧客リスト' },
     { id: 'telema', icon: <PhoneCall className="w-4 h-4" />, label: 'テレマリスト' },
+    { id: 'recalls', icon: <PhoneForwarded className="w-4 h-4" />, label: '再コール', badge: recallCount },
     { id: 'analytics', icon: <TrendingUp className="w-4 h-4" />, label: '数値分析' },
     { id: 'daily_report', icon: <ClipboardList className="w-4 h-4" />, label: '日報' },
     { id: 'user_analysis', icon: <PieChart className="w-4 h-4" />, label: 'ユーザー分析' },
@@ -2958,7 +2982,7 @@ export default function App() {
   ];
 
   const titles = {
-    my_numbers: 'マイページ', customers: '顧客リスト', telema: 'テレマリスト', analytics: '数値分析', daily_report: '日報', user_analysis: 'ユーザー分析', region_analysis: '地域分析', associations: '協会', competitors: '競合企業分析', success_cases: '事例管理',
+    my_numbers: 'マイページ', customers: '顧客リスト', telema: 'テレマリスト', recalls: '再コール', analytics: '数値分析', daily_report: '日報', user_analysis: 'ユーザー分析', region_analysis: '地域分析', associations: '協会', competitors: '競合企業分析', success_cases: '事例管理',
     mypage: '個人設定', settings: '設定・管理',
   };
 
@@ -3063,6 +3087,11 @@ export default function App() {
               onOpenSuccessCase={(caseId) => { setSuccessCaseRequest({ ts: Date.now(), caseId }); setActiveTab('success_cases'); }}
               onCreateSuccessCase={(create) => { setSuccessCaseRequest({ ts: Date.now(), create }); setActiveTab('success_cases'); }}
             />
+          </Suspense>
+        )}
+        {activeTab === 'recalls' && (
+          <Suspense fallback={<p className="text-slate-400 font-semibold text-sm">読み込み中...</p>}>
+            <RecallsApp onOpenCompany={(companyId) => { setTelemaRequest({ ts: Date.now(), companyId }); setActiveTab('telema'); }} />
           </Suspense>
         )}
         {activeTab === 'analytics' && (

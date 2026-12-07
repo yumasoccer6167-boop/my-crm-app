@@ -206,11 +206,14 @@ function request(method: string, segments: string[], args: Args = {}): Promise<R
   if (t) headers.Authorization = `Bearer ${t}`;
   if (args.json !== undefined) headers["Content-Type"] = "application/json";
   const query = qs.toString();
-  return fetch(`${BASE}/${path}${query ? `?${query}` : ""}`, {
+  const sent = fetch(`${BASE}/${path}${query ? `?${query}` : ""}`, {
     method,
     headers,
     body: args.json === undefined ? undefined : JSON.stringify(args.json),
   });
+  // 記録や予定を変えたら知らせる（CRM本体が、左メニューの再コールの件数を数え直す）
+  if (method !== "GET") void sent.then((r) => r.ok && window.dispatchEvent(new Event("telema:changed"))).catch(() => {});
+  return sent;
 }
 
 /** api.a.b[":id"] のようにたどったパスを覚えておき、$get / $post / $patch で送る */
