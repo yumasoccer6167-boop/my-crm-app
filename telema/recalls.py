@@ -1,16 +1,18 @@
 """再コール一覧。施設の次回架電（next_call_at）が入っている施設を、日時順に並べる。担当の施設の分だけ（マネージャー・管理者は担当者を選べる、全員も可）。
  件数（期限超過・今日・今週まで〔期限超過を含む〕・すべて）は、範囲で絞り込む前の全体の数。マイページに出す数字の元にもなる。
  「対応済み」にするときは、予定の対応済み（POST /schedule/done、kind = recall）を使う。"""
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from flask import jsonify, request
 
 from .common import JST, jst_day_range
 from .context import ApiError, current_user, db
 from .routes import bp
+from .validate import iso_utc
 
 RANGES = ('all', 'overdue', 'today', 'week')
 LIST_LIMIT = 500
+BADGE_WINDOW = timedelta(hours=1)    # 左メニューのバッジは、次回架電の時刻の何時間前から数えるか（過ぎた分は、対応済みにするまで数える）
 
 
 def _counts(d, uid):
@@ -29,8 +31,11 @@ def _counts(d, uid):
 
 @bp.get('/recalls/count')
 def recall_count():
-    """左メニューのバッジ用。自分の担当の再コールの件数だけを返す（一覧は読まない）"""
-    return jsonify(_counts(db(), current_user()['id']))
+    """左メニューのバッジ用。自分の担当のうち、次回架電の時刻まで1時間以内の件数と、時刻を過ぎて対応済みになっていない件数の合計"""
+    return jsonify(db().first(
+        '''SELECT COUNT(*)::int AS soon FROM telema_companies
+            WHERE is_active = 1 AND assigned_user_id = %s AND next_call_at <= %s''',
+        [current_user()['id'], iso_utc(datetime.now(timezone.utc) + BADGE_WINDOW)]))
 
 
 @bp.get('/recalls')

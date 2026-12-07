@@ -2926,14 +2926,14 @@ export default function App() {
     return () => window.removeEventListener('crm:members-changed', load);
   }, [token]);
 
-  // 左メニュー「再コール」のバッジ（自分の担当の再コール件数）。画面の切り替え・テレマリストでの保存・ウィンドウに戻ったときと、1分ごとに数え直す
+  // 左メニュー「再コール」のバッジ（自分の担当で、次回架電の時刻まで1時間以内の件数と、時刻を過ぎて未対応の件数）。画面の切り替え・テレマリストでの保存・ウィンドウに戻ったときと、1分ごとに数え直す
   const [recallCount, setRecallCount] = useState(0);
   useEffect(() => {
     if (!token) { setRecallCount(0); return undefined; }
     let alive = true;
     const load = () => fetch('/api/telema/recalls/count', { headers: { Authorization: `Bearer ${token}` } })
       .then(res => { if (!res.ok) throw new Error(); return res.json(); })
-      .then(c => { if (alive) setRecallCount(c.total); })
+      .then(c => { if (alive) setRecallCount(c.soon); })
       .catch(() => {});    // 読めないときは、前の数字のままにする
     load();
     const timer = setInterval(load, 60000);

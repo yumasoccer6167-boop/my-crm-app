@@ -44,17 +44,26 @@ def test_再コールは担当の施設を日時順に並べ_件数と範囲で�
     assert [i['company_name'] for i in client.api(f'/recalls?user_id={sid}')[1]['items']] == ['再コール園D', '再コール園C', '再コール園B']
 
 
-def test_バッジ用の件数は自分の担当の再コールだけで_対応済みにすると減る(client):
+def test_バッジは自分の担当で時刻の1時間前からと過ぎて未対応の件数(client):
     mid = client.sql("SELECT id FROM users WHERE username = 'owner'")[0]['id']
-    base = client.api('/recalls/count')[1]['total']
+    base = client.api('/recalls/count')[1]['soon']
     now = datetime.now(timezone.utc)
-    mine, later = make_company(client, 'バッジ園1', mid), make_company(client, 'バッジ園2', mid)
-    others = make_company(client, 'バッジ園他人', client.add_user('バッジの別の営業', 'sales'))
-    nobody = make_company(client, 'バッジ園未割当')
-    for cid, days in ((mine, -1), (later, 40), (others, -1), (nobody, -1)):
-        client.sql('UPDATE telema_companies SET next_call_at = %s WHERE id = %s', ((now + timedelta(days=days)).strftime('%Y-%m-%dT%H:%M:%S.000Z'), cid))
+    at = lambda **kw: (now + timedelta(**kw)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+    other = client.add_user('バッジの別の営業', 'sales')
+    soon, near = make_company(client, 'バッジ園30分後', mid), make_company(client, 'バッジ園55分後', mid)
+    late, old = make_company(client, 'バッジ園5分前', mid), make_company(client, 'バッジ園3日前', mid)
+    for cid, when in ((soon, at(minutes=30)), (near, at(minutes=55)),
+                      (make_company(client, 'バッジ園65分後', mid), at(minutes=65)),        # まだ1時間より先
+                      (make_company(client, 'バッジ園明日', mid), at(days=1)),
+                      (late, at(minutes=-5)), (old, at(days=-3)),                          # 過ぎた分も、対応済みにするまで数える
+                      (make_company(client, 'バッジ園他人', other), at(minutes=30)),
+                      (make_company(client, 'バッジ園未割当'), at(minutes=30))):
+        client.sql('UPDATE telema_companies SET next_call_at = %s WHERE id = %s', (when, cid))
     status, c = client.api('/recalls/count')
-    assert status == 200 and c['total'] == base + 2                          # 管理者でも、バッジは自分の担当の分
-    assert c == client.api('/recalls')[1]['counts']                          # 一覧の「すべて」と同じ数
-    assert client.api('/schedule/done', {'items': [{'kind': 'recall', 'id': mine}]})[1]['done'] == 1
-    assert client.api('/recalls/count')[1]['total'] == base + 1
+    assert status == 200 and c == {'soon': base + 4}                          # 管理者でも、バッジは自分の担当の分
+    assert client.api('/schedule/done', {'items': [{'kind': 'recall', 'id': soon}]})[1]['done'] == 1
+    assert client.api('/recalls/count')[1]['soon'] == base + 3
+    assert client.api('/schedule/done', {'items': [{'kind': 'recall', 'id': late}, {'kind': 'recall', 'id': old}]})[1]['done'] == 2
+    assert client.api('/recalls/count')[1]['soon'] == base + 1
+    client.sql('UPDATE telema_companies SET is_active = 0 WHERE id = %s', (near,))
+    assert client.api('/recalls/count')[1]['soon'] == base
