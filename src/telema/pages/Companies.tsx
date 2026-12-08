@@ -11,7 +11,7 @@ import { PREFECTURES } from "../shared/prefectures";
 import type { Association, ListType, Tag } from "../types";
 import { useApi } from "../lib/useApi";
 
-const FILTER_KEYS = ["q", "source_id", "user", "category", "status_id", "visit_purpose", "industry", "prefecture", "city", "assigned", "list_type", "association", "association_role", "hide_siblings", "temperature", "next_call", "rating_min", "reviews_min", "sort", "order", "page"] as const;
+const FILTER_KEYS = ["q", "source_id", "user", "category", "status_id", "visit_purpose", "industry", "prefecture", "city", "assigned", "list_type", "association", "association_role", "vendor", "hide_siblings", "temperature", "next_call", "rating_min", "reviews_min", "sort", "order", "page"] as const;
 
 const SORT_OPTIONS = [
   { value: "next_call_at:asc", label: "次回架電が近い順" },
@@ -83,6 +83,7 @@ export function Companies() {
   useEffect(() => setSelected(new Set()), [filterKey]);
   const facets = useApi(() => unwrap(api.companies.facets.$get({ query: { prefecture: query.prefecture } })), [query.prefecture ?? ""]);
   const sources = useApi(() => unwrap(api["list-sources"].$get()), []);
+  const vendors = useApi(() => unwrap(api.competitors.$get()), []);
 
   function update(patch: Record<string, string | undefined>) {
     const next = new URLSearchParams(params);
@@ -253,6 +254,13 @@ export function Companies() {
             <option value="chair">協会会長の園</option>
             <option value="officer">協会役員の園</option>
           </select>
+          <SearchSelect
+            value={query.vendor ?? ""}
+            onChange={(v) => update({ vendor: v || undefined })}
+            placeholder="現状の制作企業"
+            pinned={[{ value: "", label: "現状の制作企業（絞り込まない）" }, { value: "none", label: "未登録" }]}
+            options={(vendors.data?.items ?? []).map((k) => ({ value: String(k.id), label: `${k.name}（${k.facility_count}）` }))}
+          />
           <label className="flex items-center gap-1.5 whitespace-nowrap rounded-md bg-white px-2.5 py-1.5 text-sm text-slate-700 ring-1 ring-inset ring-slate-300">
             <input type="checkbox" checked={query.hide_siblings === "1"} onChange={(e) => update({ hide_siblings: e.target.checked ? "1" : undefined })} />
             姉妹園を表示しない

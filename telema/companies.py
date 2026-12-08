@@ -75,6 +75,9 @@ def _list_query():
     for kind in TAG_KINDS:  # 加盟協会・リスト種類の id、または 'none'（1つも付いていない施設）
         tag = get(kind.key)
         q[kind.key] = tag if tag in (None, 'none') else num(kind.key, True, lo=1)
+    # 現状の制作企業（競合企業）の id、または 'none'（制作企業を登録していない施設）
+    vendor = get('vendor')
+    q['vendor'] = vendor if vendor in (None, 'none') else num('vendor', True, lo=1)
     # 協会の役職で絞り込む：chair＝協会会長のいる施設／officer＝協会役員のいる施設／any＝どちらか
     q['association_role'] = get('association_role')
     if q['association_role'] not in (None, 'chair', 'officer', 'any'):
@@ -150,6 +153,12 @@ def _filtered_companies(q, user):
         elif q[kind.key] is not None:
             where.append(f'EXISTS (SELECT 1 FROM {kind.link} l WHERE l.company_id = c.id AND l.{kind.fk} = %s)')
             params.append(q[kind.key])
+    vendor_exists = 'EXISTS (SELECT 1 FROM telema_company_vendors v WHERE v.company_id = c.id AND v.is_active = 1'
+    if q['vendor'] == 'none':
+        where.append(f'NOT {vendor_exists})')
+    elif q['vendor'] is not None:
+        where.append(f'{vendor_exists} AND v.competitor_id = %s)')
+        params.append(q['vendor'])
     if q['rating_min'] is not None:
         where.append('c.google_rating >= %s')
         params.append(q['rating_min'])

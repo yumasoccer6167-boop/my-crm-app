@@ -3,7 +3,6 @@ import { listHref } from "../lib/list-query";
 import { useMasters } from "../lib/masters";
 
 const NAV = [
-  { to: "/", label: "マイページ", end: true },
   { to: "/companies", label: "リスト" },
   { to: "/network", label: "つながり" },
   { to: "/calendar", label: "カレンダー" },
@@ -29,7 +28,6 @@ export function Layout() {
             <NavLink
               key={n.to}
               to={n.to === "/companies" ? listTo : n.to}
-              end={n.end}
               className={({ isActive }) =>
                 `whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium ${isActive ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-600 hover:text-slate-900"}`
               }

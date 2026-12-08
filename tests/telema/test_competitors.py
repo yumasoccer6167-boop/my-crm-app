@@ -115,3 +115,26 @@ def test_権限_一般は競合カルテを作れるが_賛助会員と削除は
     client.set_my_role('sales')
     assert sales(f"/vendors/{v['id']}/deactivate", {})[0] == 403
     client.set_my_role('admin')
+
+
+def test_リストを現状の制作企業で絞り込める(client):
+    api = client.api
+    a, b, c = (make_company(client, f'制作絞込園{x}') for x in 'ABC')
+    first = api(f'/companies/{a}/vendors', {'competitor_name': '絞込制作X', 'service_name': 'HP制作'})[1]
+    second = api(f'/companies/{a}/vendors', {'competitor_name': '絞込制作X', 'service_name': 'SNS運用'})[1]     # 同じ企業のサービスが2つでも、施設は1件
+    other = api(f'/companies/{b}/vendors', {'competitor_name': '絞込制作Y'})[1]
+
+    def names(vendor):
+        status, r = api(f'/companies?q=制作絞込園&sort=company_name&vendor={vendor}')
+        assert status == 200 and r['total'] == len(r['items']), r
+        return [i['company_name'] for i in r['items']]
+
+    assert names(first['competitor_id']) == ['制作絞込園A']
+    assert names(other['competitor_id']) == ['制作絞込園B']
+    assert names('none') == ['制作絞込園C']
+    assert names('') == ['制作絞込園A', '制作絞込園B', '制作絞込園C']
+    # 顧客カルテから外すと、絞り込みにも出なくなる
+    for v in (first, second):
+        assert api(f"/vendors/{v['id']}/deactivate", {})[0] == 200
+    assert names(first['competitor_id']) == [] and names('none') == ['制作絞込園A', '制作絞込園C']
+    assert api('/companies?vendor=abc')[0] == 400 and api('/companies?vendor=0')[0] == 400

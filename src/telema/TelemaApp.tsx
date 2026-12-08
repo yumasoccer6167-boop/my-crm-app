@@ -4,9 +4,9 @@ import { Layout } from "./components/Layout";
 import type { AppointmentTemplate } from "./lib/appointment-format";
 import { MastersProvider } from "./lib/masters";
 import { HostProvider, type SuccessCase, type SuccessCasePrefill } from "./lib/host";
+import { listHref } from "./lib/list-query";
 import { CompanyDetail } from "./pages/CompanyDetail";
 import { Companies } from "./pages/Companies";
-import { Dashboard } from "./pages/Dashboard";
 import { ImportPage } from "./pages/Import";
 import { Network } from "./pages/Network";
 import { Calendar } from "./pages/Calendar";
@@ -20,7 +20,6 @@ const router = createMemoryRouter([
   {
     element: <Layout />,
     children: [
-      { path: "/", element: <Dashboard /> },
       { path: "/companies", element: <Companies /> },
       { path: "/companies/:id", element: <CompanyDetail /> },
       { path: "/network", element: <Network /> },
@@ -32,7 +31,7 @@ const router = createMemoryRouter([
       { path: "/settings", element: <Settings /> },
     ],
   },
-]);
+], { initialEntries: [listHref()] }); // 開いたときは、前回の絞り込み条件の「リスト」
 
 /** CRM本体（src/App.jsx）の「テレマリスト」タブの中身 */
 export default function TelemaApp({
