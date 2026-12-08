@@ -146,6 +146,16 @@ def _is_appointment(d, status_id):
     return bool(status_id) and bool(d.first("SELECT 1 FROM telema_call_statuses WHERE id = %s AND (category = 'appointment' OR label = %s)", (status_id, SCHEDULING_STATUS)))
 
 
+RELEASE_STATUS = 'リリース'    # この結果を登録したら、前から入っていた再コールの予定を消す
+
+
+def _released_recall(d, status_id, company, entered):
+    """結果が「リリース」のときに消す再コールの項目と、消す前の値（再コール一覧の「対応済み」と同じく、次回架電と次回アクション）。今回入力した項目は残す"""
+    if not status_id or not d.first('SELECT 1 FROM telema_call_statuses WHERE id = %s AND label = %s', (status_id, RELEASE_STATUS)):
+        return {}
+    return {k: company[k] for k in ('next_call_at', 'next_action') if company[k] is not None and not entered.get(k)}
+
+
 def _check_visit_purpose(d, purpose_id, current_purpose_id=None):
     """訪問の内容は実在するものだけ。無効にしたものを新しく付けることはできない（その記録にすでに付いているものなら、そのまま残せる）"""
     if purpose_id is None or purpose_id == current_purpose_id:
@@ -408,10 +418,14 @@ def create_call(id):
         'updated_at = telema_now()',
     ]
     params = [called_at, called_at]
-    for key, col in (('result_status_id', 'status_id'), ('next_call_at', 'next_call_at'), ('next_action', 'next_action')):
-        if key in b:
-            sets.append(f'{col} = %s')
-            params.append(b[key])
+    values = {col: b[key] for key, col in (('result_status_id', 'status_id'), ('next_call_at', 'next_call_at'), ('next_action', 'next_action')) if key in b}
+    released = _released_recall(d, b.get('result_status_id'), company, b)
+    if released:
+        values.update({k: None for k in released})
+        audit(d, user['id'], 'update', 'company', id, released, {k: None for k in released})
+    for col, value in values.items():
+        sets.append(f'{col} = %s')
+        params.append(value)
     # 担当未割当の会社に sales が架電したら自分の担当にする
     if user['role'] == 'sales' and company['assigned_user_id'] is None:
         sets.append('assigned_user_id = %s')
@@ -468,9 +482,10 @@ def _recalc_company_calls(d, company_id):
     )
 
 
-def _sync_company_status(d, user, call, changes):
+def _sync_company_status(d, user, call, changes, next_call_given):
     """結果（フラグ）を直したのが、結果の付いた架電のうち一番新しい記録なら、施設のステータスもその結果にそろえる。
-    古い記録を直しても、今のステータスは変えない（今のステータスは最新の結果で決まるため）。結果を外したときも変えない"""
+    古い記録を直しても、今のステータスは変えない（今のステータスは最新の結果で決まるため）。結果を外したときも変えない。
+    「リリース」に直したときは、同時に次回架電を直していなければ、再コールの予定も消す"""
     new_status = changes.get('result_status_id')
     if call['record_type'] != 'call' or new_status is None:
         return
@@ -479,7 +494,12 @@ def _sync_company_status(d, user, call, changes):
            ORDER BY called_at DESC, id DESC LIMIT 1''', (call['company_id'],))
     if latest != call['id']:
         return
-    current = d.value('SELECT status_id FROM telema_companies WHERE id = %s', (call['company_id'],))
+    company = d.first('SELECT status_id, next_call_at, next_action FROM telema_companies WHERE id = %s', (call['company_id'],))
+    released = {} if next_call_given else _released_recall(d, new_status, company, {})
+    if released:
+        d.run(f'UPDATE telema_companies SET {", ".join(f"{k} = NULL" for k in released)}, updated_at = telema_now() WHERE id = %s', (call['company_id'],))
+        audit(d, user['id'], 'update', 'company', call['company_id'], released, {k: None for k in released})
+    current = company['status_id']
     if current == new_status:
         return
     d.run('UPDATE telema_companies SET status_id = %s, updated_at = telema_now() WHERE id = %s', (new_status, call['company_id']))
@@ -653,7 +673,7 @@ def update_call(id):
         _sync_items_from_call(d, id)
     if ('called_at' in changes and call['record_type'] == 'call') or ('record_type' in changes and 'call' in (orig['record_type'], call['record_type'])):
         _recalc_company_calls(d, call['company_id'])       # 架電の件数・最終架電日時は、架電に変えた／架電から変えたときも数え直す
-    _sync_company_status(d, user, call, changes)
+    _sync_company_status(d, user, call, changes, next_call_given)
     audit(d, user['id'], 'update', 'call_log', id, {**{k: orig[k] for k in changes}, **({'sales_items': prev_items} if items_changed else {})},
           {**changes, **({'sales_items': items} if items_changed else {})})
     if items_changed or any(k in changes for k in ('sales_result', 'sales_product', 'called_at', 'record_type', *_WON_FIELDS, *_PAYMENT_LABELS)):

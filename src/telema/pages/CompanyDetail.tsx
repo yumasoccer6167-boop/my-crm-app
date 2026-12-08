@@ -63,7 +63,7 @@ export function CompanyDetail() {
     setPatchError(null);
     try {
       await unwrap(api.companies["bulk-delete"].$post({ json: { company_ids: [company.id] } }));
-      nav("/companies");
+      nav(listHref()); // 絞り込み条件・並び順・ページはそのままでリストに戻る
     } catch (e) {
       setPatchError(e instanceof Error ? e.message : String(e));
     }

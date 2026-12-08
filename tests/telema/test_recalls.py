@@ -67,3 +67,52 @@ def test_バッジは自分の担当で時刻の1時間前からと過ぎて未�
     assert client.api('/recalls/count')[1]['soon'] == base + 1
     client.sql('UPDATE telema_companies SET is_active = 0 WHERE id = %s', (near,))
     assert client.api('/recalls/count')[1]['soon'] == base
+
+
+def test_リリースの架電を記録すると_入っていた再コールの予定が消える(client):
+    api = client.api
+    status_id = lambda label: client.sql('SELECT id FROM telema_call_statuses WHERE label = %s', (label,))[0]['id']
+    release, hope = status_id('リリース'), status_id('見込み')
+    now = datetime.now(timezone.utc)
+    at = lambda **kw: (now + timedelta(**kw)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+
+    def facility(name):
+        cid = make_company(client, name)
+        client.sql('UPDATE telema_companies SET next_call_at = %s, next_action = %s WHERE id = %s', (at(days=2), '見積の確認', cid))
+        return cid
+
+    def state(cid):
+        r = client.sql('SELECT next_call_at, next_action, status_id FROM telema_companies WHERE id = %s', (cid,))[0]
+        return r['next_call_at'], r['next_action'], r['status_id']
+
+    def call(cid, **body):
+        status, row = api(f'/companies/{cid}/calls', {'raw_note': 'メモ', **body})
+        assert status == 201, row
+        return row['id']
+
+    # リリースなら消える。ほかの結果・結果なし・訪問の記録では残る
+    a = facility('リリース園A')
+    call(a, result_status_id=hope)
+    call(a)
+    call(a, record_type='visit', visit_method='visit')
+    assert state(a) == (at(days=2), '見積の確認', hope)
+    call(a, result_status_id=release)
+    assert state(a) == (None, None, release)
+    assert all(i['id'] != a for i in api('/recalls?user_id=all')[1]['items'])
+    # 同じ記録で次回架電を入力したときは、その日時を残す
+    b = facility('リリース園B')
+    call(b, result_status_id=release, next_call_at=at(days=30))
+    assert state(b) == (at(days=30), None, release)
+
+    # 一番新しい架電の結果をリリースに直しても消える。古い記録を直しても、同時に次回架電を直したときも、予定は消さない
+    c = facility('リリース園C')
+    old = call(c, result_status_id=hope, called_at=at(days=-3))
+    latest = call(c, result_status_id=hope, called_at=at(days=-1))
+    assert api(f'/calls/{old}', {'result_status_id': release}, method='PATCH')[0] == 200
+    assert state(c) == (at(days=2), '見積の確認', hope)
+    assert api(f'/calls/{latest}', {'result_status_id': release}, method='PATCH')[0] == 200
+    assert state(c) == (None, None, release)
+    e = facility('リリース園E')
+    latest = call(e, result_status_id=hope)
+    assert api(f'/calls/{latest}', {'result_status_id': release, 'next_call_at': at(days=10)}, method='PATCH')[0] == 200
+    assert state(e) == (at(days=10), '見積の確認', release)
