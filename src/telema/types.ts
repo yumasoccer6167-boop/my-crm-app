@@ -801,8 +801,8 @@ export type RecallItem = {
   contact_name: string | null;
   overdue: boolean;
 };
-export type RecallRange = "all" | "overdue" | "today" | "week";
-export type RecallsData = { user_id: number | null; range: RecallRange; counts: { overdue: number; today: number; week: number; total: number }; items: RecallItem[] };
+export type RecallRange = "all" | "overdue" | "today" | "tomorrow" | "week";
+export type RecallsData = { user_id: number | null; range: RecallRange; counts: { overdue: number; today: number; tomorrow: number; week: number; total: number }; items: RecallItem[] };
 /** テレアポ（架電）の集計。接触＝代表（決裁者）／担当（決裁者以外）／宛先未選択。スケジューリング＝結果「初回訪問時間設定」、時間設定件数＝結果が「アポ獲得」区分 */
 export type TeleapptMetrics = {
   calls: number;

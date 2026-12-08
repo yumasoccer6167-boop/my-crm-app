@@ -116,3 +116,16 @@ def test_リリースの架電を記録すると_入っていた再コールの�
     latest = call(e, result_status_id=hope)
     assert api(f'/calls/{latest}', {'result_status_id': release, 'next_call_at': at(days=10)}, method='PATCH')[0] == 200
     assert state(e) == (at(days=10), '見積の確認', release)
+
+
+def test_明日の再コールは日本時間の翌日の分だけを数えて絞れる(client):
+    sid = client.add_user('明日の営業', 'sales')
+    jst = timezone(timedelta(hours=9))
+    midnight = datetime.now(jst).replace(hour=0, minute=0, second=0, microsecond=0)
+    at = lambda **kw: (midnight + timedelta(**kw)).astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+    for name, when in (('明日園_今日の終わり', at(hours=23, minutes=59)), ('明日園_0時', at(days=1)),
+                       ('明日園_夜', at(days=1, hours=23, minutes=59)), ('明日園_あさって', at(days=2))):
+        client.sql('UPDATE telema_companies SET next_call_at = %s WHERE id = %s', (when, make_company(client, name, sid)))
+    status, r = client.api(f'/recalls?user_id={sid}&range=tomorrow')
+    assert status == 200 and [i['company_name'] for i in r['items']] == ['明日園_0時', '明日園_夜']
+    assert r['counts']['tomorrow'] == 2 and r['counts']['today'] == 1 and r['counts']['total'] == 4

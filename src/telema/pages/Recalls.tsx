@@ -8,10 +8,11 @@ import { markScheduleDone } from "../lib/schedule";
 import { useApi } from "../lib/useApi";
 import { Button, Card, Empty, ErrorBox, Loading, selectCls } from "../components/ui";
 
-const RANGES: { value: RecallRange; label: string; count: "total" | "overdue" | "today" | "week" }[] = [
+const RANGES: { value: RecallRange; label: string; count: "total" | "overdue" | "today" | "tomorrow" | "week" }[] = [
   { value: "all", label: "すべて", count: "total" },
   { value: "overdue", label: "期限超過", count: "overdue" },
   { value: "today", label: "今日", count: "today" },
+  { value: "tomorrow", label: "明日", count: "tomorrow" },
   { value: "week", label: "今週まで（期限超過を含む）", count: "week" },
 ];
 
@@ -60,7 +61,7 @@ export function Recalls() {
           )
         }
       >
-        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {RANGES.map((r) => {
             const n = data?.counts[r.count];
             const active = range === r.value;
