@@ -52,3 +52,19 @@ def test_姉妹園を表示しない設定では_会社ごとに1施設だけ出
     client.api(f'/companies/{b}/contacts', {'name': '役員', 'is_association_officer': True})
     assert names(client, 'hide_siblings=1&association_role=officer', Q) == ['B']
     assert g1 and g2 and d and e
+
+
+def test_口コミ評価は下限と上限の幅で絞り込める(client):
+    for x, rating in (('A', 2.5), ('B', 3.0), ('C', 3.7), ('D', 4.0), ('E', 4.6), ('F', None)):
+        cid = make_company(client, f'評価絞込園{x}')
+        client.sql('UPDATE telema_companies SET google_rating = %s WHERE id = %s', (rating, cid))
+    n = lambda qs: names(client, qs, q='評価絞込園')
+    assert n('') == ['A', 'B', 'C', 'D', 'E', 'F']
+    assert n('rating_min=3&rating_max=4') == ['B', 'C', 'D']          # 3.0〜4.0（両端を含む）
+    assert n('rating_min=3') == ['B', 'C', 'D', 'E']
+    assert n('rating_max=3') == ['A', 'B']                             # 上限だけでもよい。評価のない施設は出ない
+    assert n('rating_min=4&rating_max=3') == []
+    assert client.api('/companies?rating_max=6')[0] == 400 and client.api('/companies?rating_max=x')[0] == 400
+    assert client.api('/companies?q=評価絞込園&rating_min=3&rating_max=4')[1]['total'] == 3
+    # Excel出力にも同じ絞り込みが効く
+    assert client.api('/companies/export?q=評価絞込園&rating_min=3&rating_max=4')[0] == 200

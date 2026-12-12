@@ -11,7 +11,10 @@ import { PREFECTURES } from "../shared/prefectures";
 import type { Association, ListType, Tag } from "../types";
 import { useApi } from "../lib/useApi";
 
-const FILTER_KEYS = ["q", "source_id", "user", "category", "status_id", "visit_purpose", "industry", "prefecture", "city", "assigned", "list_type", "association", "association_role", "vendor", "hide_siblings", "temperature", "next_call", "rating_min", "reviews_min", "sort", "order", "page"] as const;
+const FILTER_KEYS = ["q", "source_id", "user", "category", "status_id", "visit_purpose", "industry", "prefecture", "city", "assigned", "list_type", "association", "association_role", "vendor", "hide_siblings", "temperature", "next_call", "rating_min", "rating_max", "reviews_min", "sort", "order", "page"] as const;
+
+// 口コミ評価の絞り込みの選択肢（0.5刻み）
+const RATING_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 
 const SORT_OPTIONS = [
   { value: "next_call_at:asc", label: "次回架電が近い順" },
@@ -179,12 +182,22 @@ export function Companies() {
               </option>
             ))}
           </select>
-          <select {...sel("rating_min")}>
-            <option value="">口コミ評価</option>
-            <option value="4.5">★4.5以上</option>
-            <option value="4">★4.0以上</option>
-            <option value="3.5">★3.5以上</option>
-            <option value="3">★3.0以上</option>
+          {/* 口コミ評価は「3.0〜4.0」のように幅で絞れる（下限・上限のどちらかだけでもよい） */}
+          <select {...sel("rating_min")} aria-label="口コミ評価の下限">
+            <option value="">口コミ評価（下限）</option>
+            {RATING_STEPS.map((v) => (
+              <option key={v} value={v}>
+                ★{v.toFixed(1)}以上
+              </option>
+            ))}
+          </select>
+          <select {...sel("rating_max")} aria-label="口コミ評価の上限">
+            <option value="">口コミ評価（上限）</option>
+            {RATING_STEPS.map((v) => (
+              <option key={v} value={v}>
+                ★{v.toFixed(1)}以下
+              </option>
+            ))}
           </select>
           <select {...sel("reviews_min")}>
             <option value="">口コミ数</option>

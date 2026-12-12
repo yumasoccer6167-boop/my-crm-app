@@ -92,6 +92,7 @@ def _list_query():
     if q['next_call'] not in (None, 'today', 'overdue', 'week', 'none'):
         raise ApiError(400, 'validation_error', '入力内容に誤りがあります（next_call: 選択肢にない値です）')
     q['rating_min'] = num('rating_min', lo=0, hi=5)
+    q['rating_max'] = num('rating_max', lo=0, hi=5)       # 口コミ評価は 下限〜上限 の幅で絞れる（どちらもその値を含む）
     q['reviews_min'] = num('reviews_min', True, lo=0)
     q['sort'] = get('sort') or 'next_call_at'
     if q['sort'] not in SORTS:
@@ -162,6 +163,9 @@ def _filtered_companies(q, user):
     if q['rating_min'] is not None:
         where.append('c.google_rating >= %s')
         params.append(q['rating_min'])
+    if q['rating_max'] is not None:
+        where.append('c.google_rating <= %s')
+        params.append(q['rating_max'])
     if q['reviews_min'] is not None:
         where.append('c.google_review_count >= %s')
         params.append(q['reviews_min'])
