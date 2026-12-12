@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { TEMPERATURES } from "../shared/constants";
 import { CallEntry } from "../components/company/CallEntry";
-import { ChairCrown, OfficerCrown, VisitStatusBadge } from "../components/CompanyTable";
+import { ChairCrown, OfficerCrown, PhoneDuplicateBadge, VisitStatusBadge } from "../components/CompanyTable";
 import { ContactsCard } from "../components/company/ContactsCard";
 import { ContractsCard } from "../components/company/ContractsCard";
 import { FieldsCard } from "../components/company/FieldsCard";
@@ -42,7 +42,7 @@ export function CompanyDetail() {
 
   if (detail.error) return <ErrorBox message={detail.error} onRetry={detail.reload} />;
   if (!detail.data) return <Loading />;
-  const { company, organization, contacts, contracts, vendors, associations, list_types, sources, field_sources, siblings, summary_suggestion, assignments } = detail.data;
+  const { company, organization, contacts, contracts, vendors, associations, list_types, sources, field_sources, siblings, same_phone, summary_suggestion, assignments } = detail.data;
   const status = statuses.find((s) => s.id === company.status_id);
   const editable = me.role !== "sales" || company.assigned_user_id == null || company.assigned_user_id === me.id;
   const keyContact = contacts[0];
@@ -75,7 +75,7 @@ export function CompanyDetail() {
   return (
     <div className="space-y-4">
       {/* 姉妹園（同じ法人の施設）がある施設は、園名のボタンでカルテを切り替えられる */}
-      <SiblingTabs current={{ id: company.id, company_name: company.company_name, is_user: company.is_user ? 1 : 0, is_headquarters: company.is_headquarters ? 1 : 0 }} organizationName={(organization?.name as string | undefined) ?? null} siblings={siblings} />
+      <SiblingTabs current={{ id: company.id, company_name: company.company_name, is_user: company.is_user ? 1 : 0, is_headquarters: company.is_headquarters ? 1 : 0 }} organizationName={(organization?.name as string | undefined) ?? null} siblings={siblings} samePhone={same_phone} />
       {/* ヘッダー：次に何をするか・現在の状態・担当者 */}
       <section className="rounded-lg bg-white p-4 ring-1 ring-slate-200">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -90,6 +90,7 @@ export function CompanyDetail() {
             <div className="mt-0.5 flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-bold text-slate-900">{company.company_name}</h1>
               {!!company.is_headquarters && <HeadquartersBadge className="py-0.5 text-xs" />}
+              {same_phone.length > 0 && <PhoneDuplicateBadge className="py-0.5 text-xs" />}
               {contacts.some((c) => c.is_association_chair) && <ChairCrown />}
               {contacts.some((c) => c.is_association_officer) && <OfficerCrown />}
               {/* ユーザー（導入済み）は営業ステータスとは別に持つ */}

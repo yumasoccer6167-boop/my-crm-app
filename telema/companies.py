@@ -105,6 +105,11 @@ def _list_query():
     return q
 
 
+# 電話番号が同じ施設がほかにある（一覧の「リスト重複」の目印）。統合はせず、施設（カルテ）は別々のまま
+PHONE_DUPLICATE_EXISTS = '''EXISTS (SELECT 1 FROM telema_companies dup WHERE dup.phone_normalized = c.phone_normalized AND dup.id <> c.id AND dup.is_active = 1)'''
+PHONE_DUPLICATE_COLUMN = f"COALESCE(c.phone_normalized IS NOT NULL AND c.phone_normalized <> '' AND {PHONE_DUPLICATE_EXISTS}, FALSE) AS phone_duplicate"
+
+
 def _filtered_companies(q, user):
     """一覧と Excel 出力で共通の絞り込み。(FROM 以降の SQL, パラメータ, ORDER BY) を返す"""
     vis_sql, vis_params = company_visibility(user)
@@ -222,7 +227,7 @@ def list_companies():
               (SELECT ct.name FROM telema_contacts ct WHERE ct.company_id = c.id AND ct.is_active = 1 AND ct.name IS NOT NULL
                  ORDER BY ct.is_decision_maker DESC, ct.updated_at DESC LIMIT 1) AS contact_name,
               c.last_called_at, c.next_call_at, c.call_count, c.assigned_user_id, u.display_name AS assigned_user_name, c.updated_at,
-              {CONTRACT_COUNT_COLUMN}, {ASSOCIATION_CHAIR_COLUMN}, {ASSOCIATION_OFFICER_COLUMN}, {VISIT_STATUS_COLUMN}, {', '.join(k.names_column for k in TAG_KINDS)}
+              {CONTRACT_COUNT_COLUMN}, {ASSOCIATION_CHAIR_COLUMN}, {ASSOCIATION_OFFICER_COLUMN}, {VISIT_STATUS_COLUMN}, {PHONE_DUPLICATE_COLUMN}, {', '.join(k.names_column for k in TAG_KINDS)}
             {frm} ORDER BY {order} LIMIT %s OFFSET %s''',
         [*params, q['per_page'], (q['page'] - 1) * q['per_page']],
     )
@@ -389,6 +394,10 @@ def get_company(id):
         'siblings': d.all(
             '''SELECT c.id, c.company_name, c.is_user, c.is_headquarters, s.label AS status_label FROM telema_companies c LEFT JOIN telema_call_statuses s ON s.id = c.status_id
                WHERE c.organization_id = %s AND c.id <> %s AND c.is_active = 1 ORDER BY c.is_headquarters DESC, c.company_name LIMIT 50''', (org_id, id)) if org_id else [],
+        # 電話番号が同じ施設（リスト重複）。姉妹園と同じように、カルテ上部のボタンで切り替えられる。統合はせず、施設は別々のまま
+        'same_phone': d.all(
+            '''SELECT c.id, c.company_name, c.is_user, c.is_headquarters, s.label AS status_label FROM telema_companies c LEFT JOIN telema_call_statuses s ON s.id = c.status_id
+               WHERE c.phone_normalized = %s AND c.id <> %s AND c.is_active = 1 ORDER BY c.company_name, c.id LIMIT 50''', (company['phone_normalized'], id)) if company['phone_normalized'] else [],
         # タイムラインに出す「リスト割り振り」（担当者に割り振った日時と、割り振られた担当者）
         'assignments': d.all(
             '''SELECT a.id, a.created_at AS at, u.display_name AS assignee_name FROM telema_audit_logs a

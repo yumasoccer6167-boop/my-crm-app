@@ -57,6 +57,8 @@ export type CompanyListItem = {
   /** 協会会長の担当者がいる施設（一覧で王冠マークを出す） */
   has_association_chair: boolean;
   has_association_officer: boolean;
+  /** 電話番号が同じ施設がほかにある（一覧に「リスト重複」を出す。統合はしない） */
+  phone_duplicate: boolean;
   /** 訪問ステータス（架電のステータスとは別）。一番新しい訪問記録の訪問の内容。無ければ null */
   visit_purpose_id: number | null;
   visit_purpose_name: string | null;
@@ -515,6 +517,8 @@ export type CompanyDetailData = {
   sources: { id: number; source_id: number | null; source_row: number | null; created_at: string; name: string | null; source_type: string | null; file_name: string | null }[];
   field_sources: FieldSource[];
   siblings: Sibling[];
+  /** 電話番号が同じ施設（姉妹園と同じ切り替えボタンに出す） */
+  same_phone: Sibling[];
   pending_suggestions: number;
   summary_suggestion: SummarySuggestion | null;
   contracts: Contract[];

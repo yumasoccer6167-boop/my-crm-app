@@ -28,6 +28,11 @@ export function VisitStatusBadge({ name }: { name: string | null }) {
   return <span className="whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 ring-1 ring-inset ring-emerald-200">{name}</span>;
 }
 
+/** 電話番号が同じ施設がほかにある目印（統合はしない。カルテ上部のボタンで切り替えられる） */
+export function PhoneDuplicateBadge({ className = "ml-1.5" }: { className?: string }) {
+  return <span title="電話番号が同じ施設が、ほかにもあります（カルテの上部で切り替えられます）" className={`${className} whitespace-nowrap rounded bg-violet-50 px-1.5 align-middle text-[11px] font-medium text-violet-700 ring-1 ring-inset ring-violet-200`}>リスト重複</span>;
+}
+
 /** ユーザーなのに契約情報がまだ登録されていない施設の目印 */
 function NoContractBadge() {
   return <span className="ml-1.5 whitespace-nowrap rounded bg-amber-50 px-1.5 align-middle text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-300">契約情報未登録</span>;
@@ -141,6 +146,7 @@ export function CompanyTable({
                     {c.has_association_chair && <ChairCrown />}{c.has_association_officer && <OfficerCrown />}
                     {!!c.is_user && <span className="ml-1.5 rounded bg-emerald-50 px-1.5 align-middle text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">ユーザー</span>}
                 {!!c.is_user && c.contract_count === 0 && <NoContractBadge />}
+                {c.phone_duplicate && <PhoneDuplicateBadge />}
                   </div>
                   <div className="truncate text-xs text-slate-500">
                     {[c.city, c.industry, c.organization_name].filter(Boolean).join(" · ")}
@@ -200,6 +206,7 @@ export function CompanyTable({
                 {c.has_association_officer && <OfficerCrown />}
                 {!!c.is_user && <span className="ml-1.5 rounded bg-emerald-50 px-1.5 align-middle text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">ユーザー</span>}
                 {!!c.is_user && c.contract_count === 0 && <NoContractBadge />}
+                {c.phone_duplicate && <PhoneDuplicateBadge />}
               </label>
               <span className="flex shrink-0 items-center gap-1">
                 <StatusBadge label={c.status_label} category={c.status_category} />
