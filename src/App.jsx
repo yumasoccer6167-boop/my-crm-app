@@ -2927,13 +2927,15 @@ export default function App() {
   }, [token]);
 
   // 左メニュー「再コール」のバッジ（自分の担当で、次回架電の時刻まで1時間以内の件数と、時刻を過ぎて未対応の件数）。画面の切り替え・テレマリストでの保存・ウィンドウに戻ったときと、1分ごとに数え直す
+  // あわせて、時刻を過ぎて未対応の件数（かけ漏れ）を画面左下に出す
   const [recallCount, setRecallCount] = useState(0);
+  const [missedRecalls, setMissedRecalls] = useState(0);
   useEffect(() => {
-    if (!token) { setRecallCount(0); return undefined; }
+    if (!token) { setRecallCount(0); setMissedRecalls(0); return undefined; }
     let alive = true;
     const load = () => fetch('/api/telema/recalls/count', { headers: { Authorization: `Bearer ${token}` } })
       .then(res => { if (!res.ok) throw new Error(); return res.json(); })
-      .then(c => { if (alive) setRecallCount(c.soon); })
+      .then(c => { if (alive) { setRecallCount(c.soon); setMissedRecalls(c.overdue || 0); } })
       .catch(() => {});    // 読めないときは、前の数字のままにする
     load();
     const timer = setInterval(load, 60000);
@@ -3033,6 +3035,11 @@ export default function App() {
             <button onClick={() => setMenuOpen(false)} className="absolute top-3 right-3 text-white"><X className="w-5 h-5" /></button>
             <div className="px-5 py-3 text-white font-semibold border-b border-slate-700 mb-2">CRMシステム</div>
             {menuItems.map(m => <NavItem key={m.id} {...m} isActive={activeTab === m.id} onClick={() => { setActiveTab(m.id); setMenuOpen(false); }} />)}
+            {missedRecalls > 0 && (
+              <button onClick={() => { setActiveTab('recalls'); setMenuOpen(false); }} className="mx-3 mt-3 px-3 py-2 bg-rose-500/20 hover:bg-rose-500/30 rounded-md text-left text-xs font-semibold text-rose-200 ring-1 ring-inset ring-rose-400/40">
+                {missedRecalls}件のかけ漏れがあります。
+              </button>
+            )}
             <button onClick={() => { setMenuOpen(false); setShowReleaseHistory(true); }} className="mx-5 my-3 text-left text-xs text-slate-400 hover:text-white underline underline-offset-2">更新情報</button>
           </div>
         </div>
@@ -3044,6 +3051,11 @@ export default function App() {
         <nav className="flex-1 py-3 overflow-y-auto">
           {menuItems.map(m => <NavItem key={m.id} {...m} isActive={activeTab === m.id} onClick={() => setActiveTab(m.id)} />)}
         </nav>
+        {missedRecalls > 0 && (
+          <button onClick={() => setActiveTab('recalls')} className="mx-3 mb-2 px-3 py-2 bg-rose-500/20 hover:bg-rose-500/30 rounded-md text-left text-xs font-semibold text-rose-200 ring-1 ring-inset ring-rose-400/40" title="再コールの画面を開きます">
+            {missedRecalls}件のかけ漏れがあります。
+          </button>
+        )}
         <button onClick={() => setActiveTab('mypage')} className="mx-3 mb-2 px-3 py-2.5 bg-slate-700/60 hover:bg-slate-700 rounded-md text-left flex items-center gap-2.5">
           <Avatar photo={user.photo} name={user.displayName} size="w-8 h-8" />
           <div className="min-w-0">

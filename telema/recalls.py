@@ -33,11 +33,13 @@ def _counts(d, uid):
 
 @bp.get('/recalls/count')
 def recall_count():
-    """左メニューのバッジ用。自分の担当のうち、次回架電の時刻まで1時間以内の件数と、時刻を過ぎて対応済みになっていない件数の合計"""
+    """左メニューのバッジ用。自分の担当のうち、soon＝次回架電の時刻まで1時間以内の件数と、時刻を過ぎて対応済みになっていない件数の合計。
+    overdue＝そのうち時刻を過ぎて対応済みになっていない件数（画面左下の「かけ漏れ」の表示に使う）"""
+    now = datetime.now(timezone.utc)
     return jsonify(db().first(
-        '''SELECT COUNT(*)::int AS soon FROM telema_companies
+        '''SELECT COUNT(*)::int AS soon, COUNT(*) FILTER (WHERE next_call_at < %s)::int AS overdue FROM telema_companies
             WHERE is_active = 1 AND assigned_user_id = %s AND next_call_at <= %s''',
-        [current_user()['id'], iso_utc(datetime.now(timezone.utc) + BADGE_WINDOW)]))
+        [iso_utc(now), current_user()['id'], iso_utc(now + BADGE_WINDOW)]))
 
 
 @bp.get('/recalls')

@@ -46,7 +46,7 @@ def test_再コールは担当の施設を日時順に並べ_件数と範囲で�
 
 def test_バッジは自分の担当で時刻の1時間前からと過ぎて未対応の件数(client):
     mid = client.sql("SELECT id FROM users WHERE username = 'owner'")[0]['id']
-    base = client.api('/recalls/count')[1]['soon']
+    base, base_late = (client.api('/recalls/count')[1][k] for k in ('soon', 'overdue'))
     now = datetime.now(timezone.utc)
     at = lambda **kw: (now + timedelta(**kw)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
     other = client.add_user('バッジの別の営業', 'sales')
@@ -60,11 +60,11 @@ def test_バッジは自分の担当で時刻の1時間前からと過ぎて未�
                       (make_company(client, 'バッジ園未割当'), at(minutes=30))):
         client.sql('UPDATE telema_companies SET next_call_at = %s WHERE id = %s', (when, cid))
     status, c = client.api('/recalls/count')
-    assert status == 200 and c == {'soon': base + 4}                          # 管理者でも、バッジは自分の担当の分
+    assert status == 200 and c == {'soon': base + 4, 'overdue': base_late + 2}      # 管理者でも、バッジは自分の担当の分。かけ漏れ（時刻を過ぎた分）は5分前と3日前の2件
     assert client.api('/schedule/done', {'items': [{'kind': 'recall', 'id': soon}]})[1]['done'] == 1
-    assert client.api('/recalls/count')[1]['soon'] == base + 3
+    assert client.api('/recalls/count')[1] == {'soon': base + 3, 'overdue': base_late + 2}
     assert client.api('/schedule/done', {'items': [{'kind': 'recall', 'id': late}, {'kind': 'recall', 'id': old}]})[1]['done'] == 2
-    assert client.api('/recalls/count')[1]['soon'] == base + 1
+    assert client.api('/recalls/count')[1] == {'soon': base + 1, 'overdue': base_late}      # 対応済みにすると、かけ漏れからも外れる
     client.sql('UPDATE telema_companies SET is_active = 0 WHERE id = %s', (near,))
     assert client.api('/recalls/count')[1]['soon'] == base
 
