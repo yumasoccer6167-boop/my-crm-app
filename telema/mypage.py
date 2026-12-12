@@ -22,7 +22,10 @@
    リスト種類が1つも付いていない施設は「未設定」の行にまとめる。リスト種類は並び順どおり。無効にしたリスト種類も、施設が付いていれば出す
 2ページ（GET /mypage/analysis?scope=closed|user）
  - closed＝自己クローズ（契約情報の営業担当が自分）、user＝自己ユーザー（営業担当か台数担当のどちらかが自分）の契約について、商材別・業種別の件数、平均粗利、
-   1件あたり粗利、1契約あたり台数（同じ施設・同じ契約日の契約情報は、まとめて1契約と数える）、単月平均粗利・台数（最初の契約の月から今月まで）を返す"""
+   1件あたり粗利、1契約あたり台数（同じ施設・同じ契約日の契約情報は、まとめて1契約と数える）、単月平均粗利・台数（最初の契約の月から今月まで）を返す
+ - 落率＝受注社数 ÷ 商談件数（全期間）。受注社数＝契約情報がある施設の数（同じ施設は1社）、商談件数＝自分の「営業」の訪問記録の数（返事待ち対応は同じ商談の続きなので数えない）。
+   商材別は、受注社数＝その商材の契約がある施設の数、商談件数＝その商材を登録した営業の訪問記録の数（1つの商談に複数の商材を登録していれば、それぞれの商材で1件と数える。商材を選んでいない商談は、全体にだけ入る）。
+   商談件数が0なら落率は null（0〜1の割合で返す。画面で%にする）"""
 from datetime import datetime, timedelta
 from math import ceil
 
@@ -307,6 +310,7 @@ def mypage_analysis():
             r['units'] = None
 
     products, industries, months = {}, {}, {}
+    ordered = {'all': set(), 'by_product': {}}    # 受注社数（契約がある施設。同じ施設は1社）。全体と、商材別
     deals = {}      # 同じ施設・同じ契約日は1契約
     gp_sum = gp_n = 0
     units_sum = 0
@@ -318,6 +322,8 @@ def mypage_analysis():
             p['gp_n'] += 1
             gp_sum += r['gross_profit']
             gp_n += 1
+        ordered['all'].add(r['company_id'])
+        ordered['by_product'].setdefault(r['product'], set()).add(r['company_id'])
         industries[r['industry']] = industries.get(r['industry'], 0) + 1
         m = months.setdefault(r['contract_date'][:7], {'month': r['contract_date'][:7], 'orders': 0, 'gross_profit': 0, 'units': 0})
         m['orders'] += 1
@@ -349,16 +355,37 @@ def mypage_analysis():
         series += [months[k] for k in sorted(months) if k > cur]
         n_months = len(series)
 
+    # 商談件数：自分の「営業」の訪問記録（全期間）。商材別は、記録に登録した商材ごと（商材の行がなければ記録の先頭の商材）
+    visit_where = '''cl.is_active = 1 AND cl.record_type = 'visit' AND cl.user_id = %s
+                     AND cl.visit_purpose_id IN (SELECT id FROM telema_visit_purposes WHERE name = %s)
+                     AND EXISTS (SELECT 1 FROM telema_companies c WHERE c.id = cl.company_id AND c.is_active = 1)'''
+    sales_visits = d.value(f'SELECT COUNT(*) FROM telema_call_logs cl WHERE {visit_where}', (user['id'], SALES))
+    visit_products = d.all(
+        f'''SELECT x.product, COUNT(DISTINCT x.id)::int AS deals FROM (
+                SELECT cl.id, i.product FROM telema_call_logs cl JOIN telema_call_items i ON i.call_id = cl.id WHERE {visit_where}
+                UNION ALL
+                SELECT cl.id, cl.sales_product FROM telema_call_logs cl
+                 WHERE {visit_where} AND NOT EXISTS (SELECT 1 FROM telema_call_items i WHERE i.call_id = cl.id)
+            ) x WHERE x.product IS NOT NULL AND btrim(x.product) <> '' GROUP BY x.product''', (user['id'], SALES, user['id'], SALES))
+    deals_by_product = {r['product']: r['deals'] for r in visit_products}
+    product_rates = []
+    for name in set(deals_by_product) | set(ordered['by_product']):
+        n_deals, n_companies = deals_by_product.get(name, 0), len(ordered['by_product'].get(name, ()))
+        product_rates.append({'name': name, 'companies': n_companies, 'deals': n_deals, 'fall_rate': _avg(n_companies, n_deals)})
+    product_rates.sort(key=lambda p: (-p['deals'], -p['companies'], p['name']))
+
     return jsonify({
         'scope': scope,
         'summary': {
             'orders': len(rows), 'deals': len(deals), 'gross_profit': gp_sum, 'units': units_sum, 'months': n_months,
+            'companies': len(ordered['all']), 'sales_visits': sales_visits, 'fall_rate': _avg(len(ordered['all']), sales_visits),
             'avg_gross_profit': _avg(gp_sum, gp_n),
             'units_per_deal': _avg(sum(deal_units), len(deal_units)),
             'monthly_gross_profit': _avg(gp_sum, n_months),
             'monthly_units': _avg(units_sum, n_months),
         },
         'products': sorted(products.values(), key=lambda p: (-p['orders'], p['name'])),
+        'product_rates': product_rates,
         'industries': [{'name': k, 'orders': v} for k, v in sorted(industries.items(), key=lambda kv: (-kv[1], kv[0]))],
         'months': series,
     })

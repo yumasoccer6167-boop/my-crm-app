@@ -714,8 +714,14 @@ export type MyAnalysis = {
     units_per_deal: number | null;
     monthly_gross_profit: number | null;
     monthly_units: number | null;
+    /** 受注社数（契約がある施設の数）・商談件数（自分の営業の訪問記録）・落率（受注社数 ÷ 商談件数の割合。商談件数が0なら null） */
+    companies: number;
+    sales_visits: number;
+    fall_rate: number | null;
   };
   products: { name: string; orders: number; gross_profit: number; avg_gross_profit: number | null }[];
+  /** 商材別の落率（受注社数 ÷ 商談件数の割合）。商談件数が0なら fall_rate は null */
+  product_rates: { name: string; companies: number; deals: number; fall_rate: number | null }[];
   industries: { name: string; orders: number }[];
   months: { month: string; orders: number; gross_profit: number; units: number }[];
 };

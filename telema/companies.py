@@ -94,6 +94,8 @@ def _list_query():
     q['no_contract'] = get('no_contract')
     if q['no_contract'] not in (None, '1'):
         raise ApiError(400, 'validation_error', '入力内容に誤りがあります（no_contract: 1 で指定してください）')
+    # 受注商材（契約情報の商材名）。その商材の契約がある施設だけ
+    q['contract_product'] = (get('contract_product') or '')[:200] or None
     q['temperature'] = get('temperature')
     if q['temperature'] is not None and q['temperature'] not in TEMPERATURES:
         raise ApiError(400, 'validation_error', '入力内容に誤りがあります（temperature: 選択肢にない値です）')
@@ -211,6 +213,9 @@ def _filtered_companies(q, user):
         where.append(HAS_SIBLINGS_COND if q['has_siblings'] == '1' else f'NOT {HAS_SIBLINGS_COND}')
     if q['no_contract']:
         where.append(NO_CONTRACT_COND)
+    if q['contract_product']:
+        where.append('EXISTS (SELECT 1 FROM telema_contracts ct WHERE ct.company_id = c.id AND ct.is_active = 1 AND ct.product_name = %s)')
+        params.append(q['contract_product'])
 
     if q['association_role'] == 'chair':
         where.append(ASSOCIATION_CHAIR_EXISTS)
@@ -289,7 +294,7 @@ def export_companies():
 
 @bp.get('/companies/facets')
 def company_facets():
-    """絞り込み候補（業種・都道府県・市区町村）。prefecture を指定すると市区町村をその県に絞る"""
+    """絞り込み候補（業種・都道府県・市区町村・受注商材）。prefecture を指定すると市区町村をその県に絞る"""
     vis_sql, vis_params = company_visibility(current_user())
     prefecture = (request.args.get('prefecture') or '')[:10] or None
     d = db()
@@ -303,7 +308,13 @@ def company_facets():
         f'''SELECT c.city AS value, COUNT(*) AS n FROM telema_companies c WHERE c.is_active = 1 AND c.city IS NOT NULL AND {vis_sql}
               AND (%s::text IS NULL OR c.prefecture = %s)
             GROUP BY c.city ORDER BY n DESC LIMIT 200''', [*vis_params, prefecture, prefecture])
-    return jsonify({'industries': industries, 'prefectures': prefectures, 'cities': cities})
+    # 受注商材：契約情報の商材名ごとの、契約がある施設の数（一覧の「受注商材」の絞り込み候補）
+    products = d.all(
+        f'''SELECT ct.product_name AS value, COUNT(DISTINCT ct.company_id) AS n FROM telema_contracts ct
+              JOIN telema_companies c ON c.id = ct.company_id AND c.is_active = 1
+             WHERE ct.is_active = 1 AND ct.product_name <> '' AND {vis_sql}
+            GROUP BY ct.product_name ORDER BY n DESC, ct.product_name LIMIT 100''', vis_params)
+    return jsonify({'industries': industries, 'prefectures': prefectures, 'cities': cities, 'products': products})
 
 
 @bp.get('/companies/associations')

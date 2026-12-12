@@ -132,7 +132,7 @@ type Api = {
     duplicates: { $get: Call<DuplicateCandidate[]> };
     /** 今の絞り込みを Excel（.xlsx）で受け取る。downloadFile で保存する */
     export: { $get: Call<unknown> };
-    facets: { $get: Call<{ industries: Facet[]; prefectures: Facet[]; cities: Facet[] }> };
+    facets: { $get: Call<{ industries: Facet[]; prefectures: Facet[]; cities: Facet[]; products: Facet[] }> };
     "bulk-assign": { $post: Call<{ updated: number; unchanged: number; not_found: number }> };
     "bulk-status": { $post: Call<{ updated: number; unchanged: number; not_found: number }> };
     "bulk-associations": { $post: Call<{ updated: number; unchanged: number; not_found: number }> };

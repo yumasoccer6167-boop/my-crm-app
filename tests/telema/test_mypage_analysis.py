@@ -61,3 +61,34 @@ def test_契約がまだない人は空の集計を返す(client):
     assert r['summary']['orders'] == 0 and r['summary']['months'] == 0 and r['summary']['avg_gross_profit'] is None
     assert r['summary']['units_per_deal'] is None and r['summary']['monthly_gross_profit'] is None
     assert r['products'] == [] and r['industries'] == [] and r['months'] == []
+
+
+def test_落率は受注社数を商談件数で割り_商材別にも出す(client):
+    api = client.api
+    owner = client.sql("SELECT id FROM users WHERE username = 'owner'")[0]['id']
+    p = {r['name']: r['id'] for r in api('/visit-purposes')[1]}
+    a, b, c = (make_company(client, n) for n in ('落率園A', '落率園B', '落率園C'))
+    visit = lambda co, **kw: api(f'/companies/{co}/calls', {'record_type': 'visit', 'visit_method': 'visit', 'raw_note': 'x', 'visit_purpose_id': p['営業'], 'called_at': '2026-03-01T01:00:00Z', **kw})[0]
+    assert [visit(a, sales_result='ng', sales_product='Site'), visit(b, sales_result='waiting', sales_product='Site'),
+            visit(c, sales_result='ng', sales_product='Movie'), visit(a, sales_result='ng')] == [201] * 4          # 最後は商材を選んでいない商談（全体にだけ入る）
+    assert api(f'/companies/{c}/calls', {'record_type': 'visit', 'visit_method': 'visit', 'raw_note': 'x', 'visit_purpose_id': p['初回訪問'], 'called_at': '2026-03-01T01:00:00Z'})[0] == 201    # 営業以外の訪問は数えない
+    assert api(f'/companies/{a}/contracts', {'product_name': 'Site', 'contract_date': '2026-03-02', 'assigned_user_id': owner})[0] == 201
+    assert api(f'/companies/{a}/contracts', {'product_name': 'Site', 'contract_date': '2026-03-03', 'assigned_user_id': owner})[0] == 201      # 同じ施設の2件目は、受注社数には1社のまま
+    assert api(f'/companies/{c}/contracts', {'product_name': 'Movie', 'contract_date': '2026-03-04', 'assigned_user_id': owner})[0] == 201
+
+    s = api('/mypage/analysis?scope=closed')[1]['summary']
+    assert (s['orders'], s['companies'], s['sales_visits']) == (3, 2, 4) and s['fall_rate'] == 0.5
+    rates = {x['name']: x for x in api('/mypage/analysis?scope=closed')[1]['product_rates']}
+    assert (rates['Site']['companies'], rates['Site']['deals'], rates['Site']['fall_rate']) == (1, 2, 0.5)
+    assert (rates['Movie']['companies'], rates['Movie']['deals'], rates['Movie']['fall_rate']) == (1, 1, 1.0)
+
+
+def test_商談がない商材の落率は出さない(client):
+    owner = client.sql("SELECT id FROM users WHERE username = 'owner'")[0]['id']
+    client.sql('UPDATE telema_contracts SET is_active = 0')
+    client.sql('UPDATE telema_call_logs SET is_active = 0')
+    a = make_company(client, '商談なし園')
+    assert client.api(f'/companies/{a}/contracts', {'product_name': 'Site', 'contract_date': '2026-03-02', 'assigned_user_id': owner})[0] == 201
+    r = client.api('/mypage/analysis?scope=closed')[1]
+    assert r['summary']['sales_visits'] == 0 and r['summary']['fall_rate'] is None
+    assert r['product_rates'] == [{'name': 'Site', 'companies': 1, 'deals': 0, 'fall_rate': None}]

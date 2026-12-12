@@ -11,7 +11,7 @@ import { PREFECTURES } from "../shared/prefectures";
 import type { Association, ListType, Tag } from "../types";
 import { useApi } from "../lib/useApi";
 
-const FILTER_KEYS = ["q", "source_id", "user", "category", "status_id", "visit_purpose", "industry", "prefecture", "city", "assigned", "list_type", "association", "association_role", "vendor", "phone_duplicate", "has_siblings", "no_contract", "hide_siblings", "temperature", "next_call", "rating_min", "rating_max", "reviews_min", "sort", "order", "page"] as const;
+const FILTER_KEYS = ["q", "source_id", "user", "category", "status_id", "visit_purpose", "industry", "prefecture", "city", "assigned", "list_type", "association", "association_role", "vendor", "phone_duplicate", "has_siblings", "no_contract", "contract_product", "hide_siblings", "temperature", "next_call", "rating_min", "rating_max", "reviews_min", "sort", "order", "page"] as const;
 
 // 口コミ評価の絞り込みの選択肢（0.5刻み）
 const RATING_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
@@ -288,6 +288,14 @@ export function Companies() {
           <select {...sel("no_contract")} aria-label="契約情報未登録">
             <option value="">契約情報</option>
             <option value="1">契約情報未登録のみ</option>
+          </select>
+          <select {...sel("contract_product")} aria-label="受注商材">
+            <option value="">受注商材</option>
+            {facets.data?.products.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.value}（{f.n}）
+              </option>
+            ))}
           </select>
           <label className="flex items-center gap-1.5 whitespace-nowrap rounded-md bg-white px-2.5 py-1.5 text-sm text-slate-700 ring-1 ring-inset ring-slate-300">
             <input type="checkbox" checked={query.hide_siblings === "1"} onChange={(e) => update({ hide_siblings: e.target.checked ? "1" : undefined })} />

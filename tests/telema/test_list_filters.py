@@ -133,3 +133,17 @@ def test_同じ法人に姉妹園がある施設は_一覧に姉妹園ありが�
     assert n('has_siblings=1') == ['A', 'B'] and n('has_siblings=0') == ['C', 'D', 'E']
     assert client.api('/companies?has_siblings=x')[0] == 400
     assert client.api('/companies/export?q=姉妹あり園&has_siblings=1')[0] == 200
+
+
+def test_受注商材で絞り込める(client):
+    a, b, c = (make_company(client, f'商材絞込園{x}') for x in 'ABC')
+    ins = lambda cid, product, active=1: client.sql("INSERT INTO telema_contracts (company_id, product_name, contract_date, is_active) VALUES (%s, %s, '2026-01-01', %s)", (cid, product, active))
+    ins(a, '商材絞込X'); ins(a, '商材絞込Y'); ins(b, '商材絞込Y'); ins(c, '商材絞込X', 0)       # C の契約は無効（削除済み）
+    n = lambda qs: names(client, qs, q='商材絞込園')
+    assert n('') == ['A', 'B', 'C']
+    assert n('contract_product=商材絞込X') == ['A'] and n('contract_product=商材絞込Y') == ['A', 'B']
+    assert n('contract_product=商材絞込Y&no_contract=1') == []
+    assert n('contract_product=存在しない商材') == []
+    products = {f['value']: f['n'] for f in client.api('/companies/facets')[1]['products']}
+    assert products['商材絞込X'] == 1 and products['商材絞込Y'] == 2                          # 契約がある施設の数（無効な契約は数えない）
+    assert client.api('/companies/export?q=商材絞込園&contract_product=商材絞込Y')[0] == 200
