@@ -21,32 +21,34 @@ const METRICS: { key: MyPageMetric; label: string; fmt: (n: number) => string }[
   { key: "scheduling", label: "スケジューリング数", fmt: (n) => `${num(n)}件` },
 ];
 
-/** マイページ：「数字の自己認識」「自己分析」「リスト状況」「マイルール」 */
-export function MyPage() {
+/** マイページ：「数字の自己認識」「自己分析」「リスト状況」「マイルール」。hiddenFeatures に "my_rules" があれば、マイルールは出さない（非表示項目に入れてある） */
+export function MyPage({ hiddenFeatures = [] }: { hiddenFeatures?: string[] }) {
   const [page, setPage] = useState<"numbers" | "analysis" | "lists" | "rules">("numbers");
+  const pages = (
+    [
+      ["numbers", "数字の自己認識"],
+      ["analysis", "自己分析"],
+      ["lists", "リスト状況"],
+      ["rules", "マイルール"],
+    ] as const
+  ).filter(([k]) => !(k === "rules" && hiddenFeatures.includes("my_rules")));
+  const current = pages.some(([k]) => k === page) ? page : "numbers";
   return (
     <div className="space-y-4">
       <div role="tablist" aria-label="マイページの表示" className="inline-flex rounded-lg bg-slate-100 p-0.5 text-sm">
-        {(
-          [
-            ["numbers", "数字の自己認識"],
-            ["analysis", "自己分析"],
-            ["lists", "リスト状況"],
-            ["rules", "マイルール"],
-          ] as const
-        ).map(([k, label]) => (
+        {pages.map(([k, label]) => (
           <button
             key={k}
             role="tab"
-            aria-selected={page === k}
+            aria-selected={current === k}
             onClick={() => setPage(k)}
-            className={`rounded-md px-4 py-1.5 font-medium ${page === k ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+            className={`rounded-md px-4 py-1.5 font-medium ${current === k ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
           >
             {label}
           </button>
         ))}
       </div>
-      {page === "numbers" ? <Numbers /> : page === "analysis" ? <Analysis /> : page === "lists" ? <ListStatus /> : <MyRules />}
+      {current === "numbers" ? <Numbers /> : current === "analysis" ? <Analysis /> : current === "lists" ? <ListStatus /> : <MyRules />}
     </div>
   );
 }

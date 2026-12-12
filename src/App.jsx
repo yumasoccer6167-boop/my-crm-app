@@ -6,10 +6,11 @@ import {
   Star, Camera, Upload, Download, Copy, BarChart,
   Sparkles, FileText, ClipboardList, CalendarDays,
   CheckSquare, Square, Mic, LayoutGrid, List,
-  Heart, Briefcase, AlertTriangle, PieChart, User, Link2, XCircle, PhoneCall, Trophy, TrendingUp, Target, Landmark, Swords, PhoneForwarded
+  Heart, Briefcase, AlertTriangle, PieChart, User, Link2, XCircle, PhoneCall, Trophy, TrendingUp, Target, Landmark, Swords, PhoneForwarded, EyeOff, Smartphone, Building2, ChevronLeft
 } from 'lucide-react';
 
 import SuccessCasesView from './SuccessCases';
+import HiddenItems from './HiddenItems';
 
 // 育てるテレマリスト（src/telema）。開いたときだけ読み込む
 const TelemaApp = lazy(() => import('./telema/TelemaApp'));
@@ -29,6 +30,7 @@ const AssociationsApp = lazy(() => import('./telema/AssociationsApp'));
 const CompetitorsApp = lazy(() => import('./telema/CompetitorsApp'));
 // 再コール（次回架電が入っている施設の一覧）。テレマリスト内の「再コール」を左メニューにも出したもの
 const RecallsApp = lazy(() => import('./telema/RecallsApp'));
+const FieldApp = lazy(() => import('./telema/FieldApp'));
 
 // アプリ更新のお知らせ（内容と更新日時は src/releaseNotes.js）。開いたときだけ読み込む
 const ReleaseNotesModal = lazy(() => import('./ReleaseNotesModal.jsx'));
@@ -2844,6 +2846,42 @@ function NavItem({ icon, label, isActive, onClick, badge }) {
   );
 }
 
+// ---------- 非表示項目 ----------
+// 左のメニューから外せるページ・機能の一覧（id は個人設定の hiddenItems に保存する）。マイページ・個人設定・設定・管理・非表示項目は外せない
+const HIDEABLE_ITEMS = [
+  { id: 'customers', label: '顧客リスト', kind: 'ページ' },
+  { id: 'telema', label: 'テレマリスト', kind: 'ページ' },
+  { id: 'recalls', label: '再コール', kind: 'ページ' },
+  { id: 'analytics', label: '数値分析', kind: 'ページ' },
+  { id: 'daily_report', label: '日報', kind: 'ページ' },
+  { id: 'user_analysis', label: 'ユーザー分析', kind: 'ページ' },
+  { id: 'region_analysis', label: '地域分析', kind: 'ページ' },
+  { id: 'associations', label: '協会', kind: 'ページ' },
+  { id: 'competitors', label: '競合企業分析', kind: 'ページ' },
+  { id: 'success_cases', label: '事例管理', kind: 'ページ' },
+  { id: 'my_rules', label: 'マイルール', kind: '機能', note: 'マイページの中の「マイルール」のタブです' },
+];
+// まだ一度も設定していない人は、日報とマイルールを非表示にした状態から始める
+const DEFAULT_HIDDEN_ITEMS = ['daily_report', 'my_rules'];
+
+// ---------- 事務所／出先の表示 ----------
+// 出先は、再コールだけを出すシンプルな画面（スマホ向け）。端末ごとに覚える（会社のパソコンは事務所、スマホは出先、のように使い分けられる）
+const VIEW_MODE_KEY = 'crm_view_mode';
+const readViewMode = () => { try { return localStorage.getItem(VIEW_MODE_KEY) === 'field' ? 'field' : 'office'; } catch { return 'office'; } };
+
+function ViewModeSwitch({ mode, onChange }) {
+  return (
+    <div role="group" aria-label="表示の切り替え" className="mx-3 mb-2 flex rounded-md bg-slate-700/60 p-0.5 text-xs">
+      {[['office', '事務所', <Building2 key="o" className="w-3.5 h-3.5" />], ['field', '出先', <Smartphone key="f" className="w-3.5 h-3.5" />]].map(([k, label, icon]) => (
+        <button key={k} onClick={() => onChange(k)} aria-pressed={mode === k}
+          className={`flex-1 py-1.5 rounded flex items-center justify-center gap-1 font-semibold ${mode === k ? 'bg-slate-100 text-slate-800' : 'text-slate-300 hover:text-white'}`}>
+          {icon}{label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // ---------- App ----------
 export default function App() {
   const { token, user, authLoading, login, logout, updateUser } = useAuth();
@@ -2852,6 +2890,9 @@ export default function App() {
   const [alertMsg, setAlertMsg] = useState('');
   const [confirmState, setConfirmState] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [viewMode, setViewModeState] = useState(readViewMode);
+  const [fieldKarteRequest, setFieldKarteRequest] = useState(null);   // 出先モードで開いているカルテ（施設ID）
+  const setViewMode = (mode) => { try { localStorage.setItem(VIEW_MODE_KEY, mode); } catch { /* 保存できなくても切り替えはできる */ } setViewModeState(mode); setMenuOpen(false); setFieldKarteRequest(null); };
   const [customerFilters, setCustomerFilters] = useState({
     search: '', addressFilter: '', statusFilter: '', associationFilter: '', industryFilter: '',
     activityTypeFilter: '', flagFilter: '', assigneeFilter: '', viewMode: 'card', firstVisitFilter: '', excludeCompanyOverlap: false, excludeUser: false, rejectedOnly: false,
@@ -2898,6 +2939,7 @@ export default function App() {
   // ---- マイページ（個人設定） ----
   const myKey = user?.username || '';
   const myPersonal = (personalSettings || {})[myKey] || {};
+  const hiddenItems = Array.isArray(myPersonal.hiddenItems) ? myPersonal.hiddenItems : DEFAULT_HIDDEN_ITEMS;
   const updatePersonal = (patch) => setPersonalSettings(prev => ({ ...(prev || {}), [myKey]: { ...((prev || {})[myKey] || {}), ...patch } }));
 
   // ---- アップデートのお知らせ ----
@@ -2967,7 +3009,7 @@ export default function App() {
     if (activeTab === 'settings' && !canViewSettings) setActiveTab('my_numbers');
   }, [activeTab, canViewSettings]);
 
-  const menuItems = [
+  const allMenuItems = [
     { id: 'my_numbers', icon: <Target className="w-4 h-4" />, label: 'マイページ' },
     { id: 'customers', icon: <Users className="w-4 h-4" />, label: '顧客リスト' },
     { id: 'telema', icon: <PhoneCall className="w-4 h-4" />, label: 'テレマリスト' },
@@ -2979,13 +3021,16 @@ export default function App() {
     { id: 'associations', icon: <Landmark className="w-4 h-4" />, label: '協会' },
     { id: 'competitors', icon: <Swords className="w-4 h-4" />, label: '競合企業分析' },
     { id: 'success_cases', icon: <Trophy className="w-4 h-4" />, label: '事例管理' },
+    { id: 'hidden_items', icon: <EyeOff className="w-4 h-4" />, label: '非表示項目' },
     { id: 'mypage', icon: <User className="w-4 h-4" />, label: '個人設定' },
     ...(canViewSettings ? [{ id: 'settings', icon: <Settings className="w-4 h-4" />, label: '設定・管理' }] : []),
   ];
 
+  const menuItems = allMenuItems.filter(m => !hiddenItems.includes(m.id));
+
   const titles = {
     my_numbers: 'マイページ', customers: '顧客リスト', telema: 'テレマリスト', recalls: '再コール', analytics: '数値分析', daily_report: '日報', user_analysis: 'ユーザー分析', region_analysis: '地域分析', associations: '協会', competitors: '競合企業分析', success_cases: '事例管理',
-    mypage: '個人設定', settings: '設定・管理',
+    mypage: '個人設定', settings: '設定・管理', hidden_items: '非表示項目',
   };
 
   // 未ログイン
@@ -3010,6 +3055,41 @@ export default function App() {
     );
   }
 
+  // 出先モード：再コールだけのシンプルな画面（スマホ向け）。カルテは、この上に重ねて開く
+  if (viewMode === 'field') {
+    return (
+      <div className="relative flex flex-col h-[100dvh] bg-slate-100 text-slate-800 font-sans overflow-clip">
+        <header className="shrink-0 flex items-center gap-2 px-4 py-3 bg-slate-800 text-white">
+          <PhoneForwarded className="w-5 h-5 text-emerald-300" />
+          <h1 className="font-semibold text-base">出先・再コール</h1>
+          {missedRecalls > 0 && <span className="ml-1 rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold">かけ漏れ {missedRecalls}件</span>}
+          <button onClick={() => setViewMode('office')} className="ml-auto flex items-center gap-1 rounded-md bg-slate-700 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-600">
+            <Building2 className="w-3.5 h-3.5" />事務所へ
+          </button>
+        </header>
+        <main className="flex-1 overflow-y-auto p-3">
+          <Suspense fallback={<p className="text-slate-400 font-semibold text-sm p-3">読み込み中...</p>}>
+            <FieldApp onOpenCompany={(companyId) => setFieldKarteRequest({ ts: Date.now(), companyId })} />
+          </Suspense>
+        </main>
+        {fieldKarteRequest && (
+          <div className="absolute inset-0 z-40 flex flex-col bg-slate-50">
+            <div className="shrink-0 flex items-center gap-1 px-2 py-2 bg-slate-800 text-white">
+              <button onClick={() => { setFieldKarteRequest(null); window.dispatchEvent(new Event('telema:changed')); }} className="flex items-center gap-0.5 rounded-md px-2 py-1.5 text-sm font-semibold hover:bg-slate-700">
+                <ChevronLeft className="w-5 h-5" />再コールに戻る
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-3">
+              <Suspense fallback={<p className="text-slate-400 font-semibold text-sm">読み込み中...</p>}>
+                <TelemaApp appointmentTemplates={appointmentTemplates || []} successCases={successCases || []} openCompanyRequest={fieldKarteRequest} />
+              </Suspense>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     // 画面全体の枠は、スクロールさせない。スクロールするのは中の main だけ。
     // 協会の選択などのチェックボックスは、画面外に隠した絶対配置の入力（sr-only）で、枠が relative でないと、画面全体（ブラウザ側）の高さを押し広げて、
@@ -3025,7 +3105,10 @@ export default function App() {
           <LayoutMenuIcon />
         </button>
         <h1 className="font-semibold text-sm">CRMシステム</h1>
-        <button onClick={() => setActiveTab('mypage')} className="p-0.5"><Avatar photo={user.photo} name={user.displayName} size="w-7 h-7" /></button>
+        <div className="flex items-center gap-2">
+          <button onClick={() => setViewMode('field')} className="flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-semibold"><Smartphone className="w-3.5 h-3.5" />出先へ</button>
+          <button onClick={() => setActiveTab('mypage')} className="p-0.5"><Avatar photo={user.photo} name={user.displayName} size="w-7 h-7" /></button>
+        </div>
       </header>
 
       {menuOpen && (
@@ -3040,6 +3123,7 @@ export default function App() {
                 {missedRecalls}件のかけ漏れがあります。
               </button>
             )}
+            <div className="mt-3"><ViewModeSwitch mode={viewMode} onChange={setViewMode} /></div>
             <button onClick={() => { setMenuOpen(false); setShowReleaseHistory(true); }} className="mx-5 my-3 text-left text-xs text-slate-400 hover:text-white underline underline-offset-2">更新情報</button>
           </div>
         </div>
@@ -3056,6 +3140,7 @@ export default function App() {
             {missedRecalls}件のかけ漏れがあります。
           </button>
         )}
+        <ViewModeSwitch mode={viewMode} onChange={setViewMode} />
         <button onClick={() => setActiveTab('mypage')} className="mx-3 mb-2 px-3 py-2.5 bg-slate-700/60 hover:bg-slate-700 rounded-md text-left flex items-center gap-2.5">
           <Avatar photo={user.photo} name={user.displayName} size="w-8 h-8" />
           <div className="min-w-0">
@@ -3138,7 +3223,7 @@ export default function App() {
         )}
         {activeTab === 'my_numbers' && (
           <Suspense fallback={<p className="text-slate-400 font-semibold text-sm">読み込み中...</p>}>
-            <MyPageApp />
+            <MyPageApp hiddenFeatures={hiddenItems} />
           </Suspense>
         )}
         {activeTab === 'success_cases' && (
@@ -3147,6 +3232,14 @@ export default function App() {
             request={successCaseRequest} onRequestHandled={() => setSuccessCaseRequest(null)}
             onOpenTelemaCompany={(companyId) => { setTelemaRequest({ ts: Date.now(), companyId }); setActiveTab('telema'); }}
             showAlert={showAlert}
+          />
+        )}
+
+        {activeTab === 'hidden_items' && (
+          <HiddenItems
+            catalog={HIDEABLE_ITEMS} hidden={hiddenItems}
+            onChange={(next) => updatePersonal({ hiddenItems: next })}
+            onOpen={(id) => setActiveTab(id)}
           />
         )}
 
