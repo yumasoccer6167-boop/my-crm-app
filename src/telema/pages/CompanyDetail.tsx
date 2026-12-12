@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { TEMPERATURES } from "../shared/constants";
 import { CallEntry } from "../components/company/CallEntry";
-import { ChairCrown, OfficerCrown, PhoneDuplicateBadge, VisitStatusBadge } from "../components/CompanyTable";
+import { ChairCrown, OfficerCrown, PhoneDuplicateBadge, SiblingsBadge, VisitStatusBadge } from "../components/CompanyTable";
 import { ContactsCard } from "../components/company/ContactsCard";
 import { ContractsCard } from "../components/company/ContractsCard";
 import { FieldsCard } from "../components/company/FieldsCard";
@@ -90,6 +90,7 @@ export function CompanyDetail() {
             <div className="mt-0.5 flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-bold text-slate-900">{company.company_name}</h1>
               {!!company.is_headquarters && <HeadquartersBadge className="py-0.5 text-xs" />}
+              {siblings.length > 0 && <SiblingsBadge className="py-0.5 text-xs" />}
               {same_phone.length > 0 && <PhoneDuplicateBadge className="py-0.5 text-xs" />}
               {contacts.some((c) => c.is_association_chair) && <ChairCrown />}
               {contacts.some((c) => c.is_association_officer) && <OfficerCrown />}

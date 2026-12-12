@@ -59,6 +59,8 @@ export type CompanyListItem = {
   has_association_officer: boolean;
   /** 電話番号が同じ施設がほかにある（一覧に「リスト重複」を出す。統合はしない） */
   phone_duplicate: boolean;
+  /** 同じ法人（会社）にほかの施設がある（一覧に「姉妹園あり」を出す） */
+  has_siblings: boolean;
   /** 訪問ステータス（架電のステータスとは別）。一番新しい訪問記録の訪問の内容。無ければ null */
   visit_purpose_id: number | null;
   visit_purpose_name: string | null;

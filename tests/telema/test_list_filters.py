@@ -96,3 +96,40 @@ def test_電話番号が同じ施設は_一覧にリスト重複が出て_カル
     assert [s['id'] for s in detail['siblings']] == [d] and sorted(s['id'] for s in detail['same_phone']) == sorted([a, b, d])
     assert client.api(f'/companies/{e}')[1]['same_phone'] == [] and client.api(f'/companies/{f}')[1]['same_phone'] == []
     assert client.sql('SELECT COUNT(*) AS n FROM telema_companies WHERE company_name LIKE %s AND is_active = 1', ('重複電話園%',))[0]['n'] == 7
+
+
+def test_リスト重複と契約情報未登録の施設だけを絞り込める(client):
+    def add(name, phone=None, user=False):
+        cid = make_company(client, name)
+        body = {**({'phone': phone} if phone else {}), **({'is_user': True} if user else {})}
+        if body:
+            assert client.api(f'/companies/{cid}', body, method='PATCH')[0] == 200
+        return cid
+
+    a, b = add('目印絞込園A', '03-5555-0001'), add('目印絞込園B', '03-5555-0001', user=True)      # 電話番号が同じ
+    c, d = add('目印絞込園C', user=True), add('目印絞込園D', user=True)                           # ユーザー。Dは契約情報あり
+    add('目印絞込園E')                                                                              # どちらでもない
+    client.sql("INSERT INTO telema_contracts (company_id, product_name, contract_date) VALUES (%s, 'テスト商材', '2026-01-01')", (d,))
+    n = lambda qs: names(client, qs, q='目印絞込園')
+    assert n('') == ['A', 'B', 'C', 'D', 'E']
+    assert n('phone_duplicate=1') == ['A', 'B'] and n('phone_duplicate=0') == ['C', 'D', 'E']
+    assert n('no_contract=1') == ['B', 'C']                       # ユーザーで契約情報が無い施設（一覧の「契約情報未登録」）
+    assert n('phone_duplicate=1&no_contract=1') == ['B']          # 組み合わせられる
+    items = client.api('/companies?q=目印絞込園&per_page=100&no_contract=1')[1]['items']
+    assert all(i['is_user'] and i['contract_count'] == 0 for i in items)
+    assert client.api('/companies?no_contract=0')[0] == 400 and client.api('/companies?phone_duplicate=x')[0] == 400
+    assert client.api('/companies/export?q=目印絞込園&phone_duplicate=1&no_contract=1')[0] == 200
+
+
+def test_同じ法人に姉妹園がある施設は_一覧に姉妹園ありが出て_絞り込める(client):
+    a, b = make_company(client, '姉妹あり園A', org='学校法人姉妹ありの会'), make_company(client, '姉妹あり園B', org='学校法人姉妹ありの会')
+    c = make_company(client, '姉妹あり園C', org='学校法人ひとりの会')         # 法人はあるが、施設は1つだけ
+    d = make_company(client, '姉妹あり園D')                                   # 法人なし
+    e, f = make_company(client, '姉妹あり園E', org='学校法人無効の会'), make_company(client, '姉妹あり園F', org='学校法人無効の会')
+    client.sql('UPDATE telema_companies SET is_active = 0 WHERE id = %s', (f,))       # 相手が無効なら姉妹園とはみなさない
+    n = lambda qs: names(client, qs, q='姉妹あり園')
+    flags = {i['company_name'][-1]: i['has_siblings'] for i in client.api('/companies?q=姉妹あり園&per_page=100')[1]['items']}
+    assert flags == {'A': True, 'B': True, 'C': False, 'D': False, 'E': False}
+    assert n('has_siblings=1') == ['A', 'B'] and n('has_siblings=0') == ['C', 'D', 'E']
+    assert client.api('/companies?has_siblings=x')[0] == 400
+    assert client.api('/companies/export?q=姉妹あり園&has_siblings=1')[0] == 200

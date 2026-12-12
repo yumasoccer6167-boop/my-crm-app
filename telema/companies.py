@@ -6,7 +6,7 @@ from urllib.parse import quote
 from flask import Response, jsonify, request
 
 from .agenda import check_recall_slot
-from .common import JST, ASSOCIATION, ASSOCIATION_CHAIR_COLUMN, ASSOCIATION_CHAIR_EXISTS, ASSOCIATION_OFFICER_EXISTS, ASSOCIATION_OFFICER_COLUMN, CONTRACT_COUNT_COLUMN, CONTRACT_SELECT, LATEST_VISIT_PURPOSE_ID, TAG_KINDS, VISIT_STATUS_COLUMN, audit, can_edit_company, company_visibility, jst_day_range, record_list_assign
+from .common import JST, ASSOCIATION, ASSOCIATION_CHAIR_COLUMN, ASSOCIATION_CHAIR_EXISTS, ASSOCIATION_OFFICER_EXISTS, ASSOCIATION_OFFICER_COLUMN, CONTRACT_COUNT_COLUMN, CONTRACT_SELECT, NO_CONTRACT_COND, LATEST_VISIT_PURPOSE_ID, TAG_KINDS, VISIT_STATUS_COLUMN, audit, can_edit_company, company_visibility, jst_day_range, record_list_assign
 from .context import ApiError, body, current_user, db, forbidden, not_found, require_role
 from .normalize import (display_phone, extract_domain, normalize_address, normalize_company_name,
                         normalize_phone, normalize_postal_code, split_prefecture_city, escape_like)
@@ -84,6 +84,16 @@ def _list_query():
         raise ApiError(400, 'validation_error', '入力内容に誤りがあります（association_role: 選択肢にない値です）')
     # 姉妹園（同じ会社の施設）は、会社ごとに1施設だけ表示する（本部があれば本部、なければ先に登録された施設）
     q['hide_siblings'] = get('hide_siblings') == '1'
+    # 一覧の目印で絞り込む：リスト重複（1＝電話番号が同じ施設がほかにある／0＝ない）、契約情報未登録（1＝ユーザーなのに契約情報がない）
+    q['phone_duplicate'] = get('phone_duplicate')
+    if q['phone_duplicate'] not in (None, '1', '0'):
+        raise ApiError(400, 'validation_error', '入力内容に誤りがあります（phone_duplicate: 1 か 0 で指定してください）')
+    q['has_siblings'] = get('has_siblings')      # 1＝同じ法人にほかの施設がある（姉妹園あり）／0＝ない
+    if q['has_siblings'] not in (None, '1', '0'):
+        raise ApiError(400, 'validation_error', '入力内容に誤りがあります（has_siblings: 1 か 0 で指定してください）')
+    q['no_contract'] = get('no_contract')
+    if q['no_contract'] not in (None, '1'):
+        raise ApiError(400, 'validation_error', '入力内容に誤りがあります（no_contract: 1 で指定してください）')
     q['temperature'] = get('temperature')
     if q['temperature'] is not None and q['temperature'] not in TEMPERATURES:
         raise ApiError(400, 'validation_error', '入力内容に誤りがあります（temperature: 選択肢にない値です）')
@@ -107,7 +117,11 @@ def _list_query():
 
 # 電話番号が同じ施設がほかにある（一覧の「リスト重複」の目印）。統合はせず、施設（カルテ）は別々のまま
 PHONE_DUPLICATE_EXISTS = '''EXISTS (SELECT 1 FROM telema_companies dup WHERE dup.phone_normalized = c.phone_normalized AND dup.id <> c.id AND dup.is_active = 1)'''
-PHONE_DUPLICATE_COLUMN = f"COALESCE(c.phone_normalized IS NOT NULL AND c.phone_normalized <> '' AND {PHONE_DUPLICATE_EXISTS}, FALSE) AS phone_duplicate"
+PHONE_DUPLICATE_COND = f"COALESCE(c.phone_normalized IS NOT NULL AND c.phone_normalized <> '' AND {PHONE_DUPLICATE_EXISTS}, FALSE)"
+PHONE_DUPLICATE_COLUMN = f'{PHONE_DUPLICATE_COND} AS phone_duplicate'
+# 同じ法人（会社）に、ほかの施設がある（一覧の「姉妹園あり」の目印）
+HAS_SIBLINGS_COND = '(c.organization_id IS NOT NULL AND EXISTS (SELECT 1 FROM telema_companies sib WHERE sib.organization_id = c.organization_id AND sib.id <> c.id AND sib.is_active = 1))'
+HAS_SIBLINGS_COLUMN = f'{HAS_SIBLINGS_COND} AS has_siblings'
 
 
 def _filtered_companies(q, user):
@@ -191,6 +205,13 @@ def _filtered_companies(q, user):
         else:
             where.append('c.next_call_at IS NULL')
 
+    if q['phone_duplicate'] is not None:
+        where.append(PHONE_DUPLICATE_COND if q['phone_duplicate'] == '1' else f'NOT {PHONE_DUPLICATE_COND}')
+    if q['has_siblings'] is not None:
+        where.append(HAS_SIBLINGS_COND if q['has_siblings'] == '1' else f'NOT {HAS_SIBLINGS_COND}')
+    if q['no_contract']:
+        where.append(NO_CONTRACT_COND)
+
     if q['association_role'] == 'chair':
         where.append(ASSOCIATION_CHAIR_EXISTS)
     elif q['association_role'] == 'officer':
@@ -227,7 +248,7 @@ def list_companies():
               (SELECT ct.name FROM telema_contacts ct WHERE ct.company_id = c.id AND ct.is_active = 1 AND ct.name IS NOT NULL
                  ORDER BY ct.is_decision_maker DESC, ct.updated_at DESC LIMIT 1) AS contact_name,
               c.last_called_at, c.next_call_at, c.call_count, c.assigned_user_id, u.display_name AS assigned_user_name, c.updated_at,
-              {CONTRACT_COUNT_COLUMN}, {ASSOCIATION_CHAIR_COLUMN}, {ASSOCIATION_OFFICER_COLUMN}, {VISIT_STATUS_COLUMN}, {PHONE_DUPLICATE_COLUMN}, {', '.join(k.names_column for k in TAG_KINDS)}
+              {CONTRACT_COUNT_COLUMN}, {ASSOCIATION_CHAIR_COLUMN}, {ASSOCIATION_OFFICER_COLUMN}, {VISIT_STATUS_COLUMN}, {PHONE_DUPLICATE_COLUMN}, {HAS_SIBLINGS_COLUMN}, {', '.join(k.names_column for k in TAG_KINDS)}
             {frm} ORDER BY {order} LIMIT %s OFFSET %s''',
         [*params, q['per_page'], (q['page'] - 1) * q['per_page']],
     )

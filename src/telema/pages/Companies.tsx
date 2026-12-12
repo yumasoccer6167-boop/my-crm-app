@@ -11,7 +11,7 @@ import { PREFECTURES } from "../shared/prefectures";
 import type { Association, ListType, Tag } from "../types";
 import { useApi } from "../lib/useApi";
 
-const FILTER_KEYS = ["q", "source_id", "user", "category", "status_id", "visit_purpose", "industry", "prefecture", "city", "assigned", "list_type", "association", "association_role", "vendor", "hide_siblings", "temperature", "next_call", "rating_min", "rating_max", "reviews_min", "sort", "order", "page"] as const;
+const FILTER_KEYS = ["q", "source_id", "user", "category", "status_id", "visit_purpose", "industry", "prefecture", "city", "assigned", "list_type", "association", "association_role", "vendor", "phone_duplicate", "has_siblings", "no_contract", "hide_siblings", "temperature", "next_call", "rating_min", "rating_max", "reviews_min", "sort", "order", "page"] as const;
 
 // 口コミ評価の絞り込みの選択肢（0.5刻み）
 const RATING_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
@@ -274,6 +274,21 @@ export function Companies() {
             pinned={[{ value: "", label: "現状の制作企業（絞り込まない）" }, { value: "none", label: "未登録" }]}
             options={(vendors.data?.items ?? []).map((k) => ({ value: String(k.id), label: `${k.name}（${k.facility_count}）` }))}
           />
+          {/* 一覧に出る目印（「リスト重複」「姉妹園あり」「契約情報未登録」）の施設だけを絞り込む */}
+          <select {...sel("phone_duplicate")} aria-label="リスト重複">
+            <option value="">リスト重複</option>
+            <option value="1">リスト重複のみ</option>
+            <option value="0">リスト重複を除く</option>
+          </select>
+          <select {...sel("has_siblings")} aria-label="姉妹園あり">
+            <option value="">姉妹園</option>
+            <option value="1">姉妹園ありのみ</option>
+            <option value="0">姉妹園なしのみ</option>
+          </select>
+          <select {...sel("no_contract")} aria-label="契約情報未登録">
+            <option value="">契約情報</option>
+            <option value="1">契約情報未登録のみ</option>
+          </select>
           <label className="flex items-center gap-1.5 whitespace-nowrap rounded-md bg-white px-2.5 py-1.5 text-sm text-slate-700 ring-1 ring-inset ring-slate-300">
             <input type="checkbox" checked={query.hide_siblings === "1"} onChange={(e) => update({ hide_siblings: e.target.checked ? "1" : undefined })} />
             姉妹園を表示しない

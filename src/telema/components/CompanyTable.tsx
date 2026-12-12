@@ -33,6 +33,11 @@ export function PhoneDuplicateBadge({ className = "ml-1.5" }: { className?: stri
   return <span title="電話番号が同じ施設が、ほかにもあります（カルテの上部で切り替えられます）" className={`${className} whitespace-nowrap rounded bg-violet-50 px-1.5 align-middle text-[11px] font-medium text-violet-700 ring-1 ring-inset ring-violet-200`}>リスト重複</span>;
 }
 
+/** 同じ法人（会社）にほかの施設がある目印（姉妹園。カルテ上部のボタンで切り替えられる） */
+export function SiblingsBadge({ className = "ml-1.5" }: { className?: string }) {
+  return <span title="同じ法人に、ほかの施設（姉妹園）があります（カルテの上部で切り替えられます）" className={`${className} whitespace-nowrap rounded bg-sky-50 px-1.5 align-middle text-[11px] font-medium text-sky-700 ring-1 ring-inset ring-sky-200`}>姉妹園あり</span>;
+}
+
 /** ユーザーなのに契約情報がまだ登録されていない施設の目印 */
 function NoContractBadge() {
   return <span className="ml-1.5 whitespace-nowrap rounded bg-amber-50 px-1.5 align-middle text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-300">契約情報未登録</span>;
@@ -146,6 +151,7 @@ export function CompanyTable({
                     {c.has_association_chair && <ChairCrown />}{c.has_association_officer && <OfficerCrown />}
                     {!!c.is_user && <span className="ml-1.5 rounded bg-emerald-50 px-1.5 align-middle text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">ユーザー</span>}
                 {!!c.is_user && c.contract_count === 0 && <NoContractBadge />}
+                {c.has_siblings && <SiblingsBadge />}
                 {c.phone_duplicate && <PhoneDuplicateBadge />}
                   </div>
                   <div className="truncate text-xs text-slate-500">
@@ -206,6 +212,7 @@ export function CompanyTable({
                 {c.has_association_officer && <OfficerCrown />}
                 {!!c.is_user && <span className="ml-1.5 rounded bg-emerald-50 px-1.5 align-middle text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">ユーザー</span>}
                 {!!c.is_user && c.contract_count === 0 && <NoContractBadge />}
+                {c.has_siblings && <SiblingsBadge />}
                 {c.phone_duplicate && <PhoneDuplicateBadge />}
               </label>
               <span className="flex shrink-0 items-center gap-1">
