@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { STATUS_CATEGORIES, TEMPERATURES } from "../shared/constants";
 import { CompanyTable } from "../components/CompanyTable";
+import { IndustryFilter } from "../components/IndustryFlags";
 import { SearchSelect } from "../components/SearchSelect";
 import { Button, Card, Empty, ErrorBox, inputCls, Loading, selectCls } from "../components/ui";
 import { api, downloadFile, unwrap } from "../lib/api";
@@ -206,14 +207,6 @@ export function Companies() {
             <option value="10">10件以上</option>
             <option value="1">1件以上</option>
           </select>
-          <select {...sel("industry")}>
-            <option value="">業種</option>
-            {facets.data?.industries.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.value}（{f.n}）
-              </option>
-            ))}
-          </select>
           <select value={query.prefecture ?? ""} onChange={(e) => update({ prefecture: e.target.value || undefined, city: undefined })} className={selectCls}>
             <option value="">都道府県</option>
             {[...(facets.data?.prefectures ?? [])]
@@ -327,6 +320,9 @@ export function Companies() {
               条件をクリア
             </Button>
           )}
+        </div>
+        <div className="mt-3 border-t border-slate-100 pt-3">
+          <IndustryFilter value={query.industry} options={facets.data?.industries ?? []} onChange={(v) => update({ industry: v })} />
         </div>
       </Card>
 

@@ -147,3 +147,18 @@ def test_受注商材で絞り込める(client):
     products = {f['value']: f['n'] for f in client.api('/companies/facets')[1]['products']}
     assert products['商材絞込X'] == 1 and products['商材絞込Y'] == 2                          # 契約がある施設の数（無効な契約は数えない）
     assert client.api('/companies/export?q=商材絞込園&contract_product=商材絞込Y')[0] == 200
+
+
+def test_業種と施設類型は複数を選んで絞り込める(client):
+    def add(name, industry):
+        cid = make_company(client, name)
+        if industry is not None:
+            client.sql('UPDATE telema_companies SET industry = %s WHERE id = %s', (industry, cid))
+    for name, industry in (('業種絞込園A', '絞込こども園'), ('業種絞込園B', '絞込保育所'), ('業種絞込園C', '絞込幼稚園'), ('業種絞込園D', None), ('業種絞込園E', '')):
+        add(name, industry)
+    n = lambda qs: names(client, qs, q='業種絞込園')
+    assert n('industry=絞込保育所') == ['B']
+    assert n('industry=絞込こども園%7C絞込幼稚園') == ['A', 'C']                  # どれかに当てはまる施設
+    assert n('industry=__none__') == ['D', 'E']                                  # 未設定
+    assert n('industry=絞込保育所%7C__none__') == ['B', 'D', 'E']
+    assert client.api('/companies/export?q=業種絞込園&industry=絞込こども園%7C絞込幼稚園')[0] == 200

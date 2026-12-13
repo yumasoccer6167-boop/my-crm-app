@@ -3,6 +3,7 @@ import type { Company, FieldSource } from "../../types";
 import { COMPANY_FIELDS, EXTRA_LINK_FIELDS, SOURCE_LABELS, type CompanyField } from "../../shared/fields";
 import { api, unwrap } from "../../lib/api";
 import { Button, Card, ErrorBox, inputCls } from "../ui";
+import { IndustryPicker } from "../IndustryFlags";
 
 const NUMERIC = new Set<CompanyField>(["employee_count", "google_rating", "google_review_count"]);
 const EXTRA_LINKS = new Set<CompanyField>(EXTRA_LINK_FIELDS);
@@ -117,9 +118,12 @@ export function FieldsCard({
           return (
             <div key={f} className="contents">
               <dt className="pt-1 text-xs text-slate-500">{COMPANY_FIELDS[f].label}</dt>
-              <dd className="min-w-0">
+              {/* 業種・施設類型のフラグは、横幅いっぱいに並べる（欄が狭い画面でも潰れないように） */}
+              <dd className={`min-w-0 ${editing && f === "industry" ? "col-span-2" : ""}`}>
                 {editing ? (
-                  MULTILINE.has(f) ? (
+                  f === "industry" ? (
+                    <IndustryPicker value={draft[f] ?? ""} onChange={(v) => setDraft((d) => ({ ...d, [f]: v }))} />
+                  ) : MULTILINE.has(f) ? (
                     <textarea rows={2} className={inputCls} value={draft[f]} onChange={(e) => setDraft({ ...draft, [f]: e.target.value })} />
                   ) : (
                     <input
@@ -133,7 +137,7 @@ export function FieldsCard({
                   )
                 ) : (
                   <div className="flex items-baseline gap-2 pt-0.5">
-                    <span className={`whitespace-pre-wrap break-words ${value == null || value === "" ? "text-slate-300" : "text-slate-800"}`}>
+                    <span className={`whitespace-pre-wrap break-words ${value == null || value === "" ? "text-slate-300" : f === "industry" ? "rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-200" : "text-slate-800"}`}>
                       {value == null || value === "" ? "未取得" : f === "map_url" ? <a href={String(value)} target="_blank" rel="noreferrer" className="text-indigo-700 hover:underline">Googleマップで開く</a> : isLink(f) ? <a href={String(value)} target="_blank" rel="noreferrer" className="text-indigo-700 hover:underline">{String(value)}</a> : String(value)}
                     </span>
                     {src && (

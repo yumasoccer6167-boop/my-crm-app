@@ -6,6 +6,7 @@ import { IndustryImportCard } from "../components/IndustryImportCard";
 import { Button, Card, ErrorBox, inputCls } from "../components/ui";
 import { api, unwrap } from "../lib/api";
 import { DuplicateList, findDuplicates } from "../components/DuplicateList";
+import { IndustryPicker } from "../components/IndustryFlags";
 import type { DuplicateCandidate } from "../types";
 
 /** Excel/CSV取り込みは STEP 7 で実装。先に手入力の1件登録を置く */
@@ -77,7 +78,16 @@ export function ImportPage() {
           {input("organization_name", "法人名（任意）")}
           {input("phone", "電話番号")}
           {input("address", "住所")}
-          {input("industry", "業種・施設類型")}
+          <div>
+            <div className="mb-1 text-xs text-slate-500">業種・施設類型</div>
+            <IndustryPicker
+              value={f.industry}
+              onChange={(v) => {
+                setF((cur) => ({ ...cur, industry: v }));
+                setDups(null);
+              }}
+            />
+          </div>
           {error && <ErrorBox message={error} />}
           {dups && <DuplicateList items={dups} />}
           <div className="flex justify-end">

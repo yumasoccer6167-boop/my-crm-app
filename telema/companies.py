@@ -68,8 +68,10 @@ def _list_query():
     q['user'] = get('user')
     if q['user'] not in (None, '1', '0'):
         raise ApiError(400, 'validation_error', '入力内容に誤りがあります（user: 1 か 0 で指定してください）')
-    for k, mx in (('industry', 100), ('prefecture', 10), ('city', 50)):
+    for k, mx in (('prefecture', 10), ('city', 50)):
         q[k] = (get(k) or '')[:mx] or None
+    # 業種・施設類型は、フラグをいくつでも選べる（'|' で並べる。どれかに当てはまる施設）。'__none__' は未設定の施設
+    q['industry'] = [v.strip()[:100] for v in (get('industry') or '').split('|') if v.strip()][:50]
     assigned = get('assigned')
     q['assigned'] = assigned if assigned in (None, 'me', 'none') else num('assigned', True)
     for kind in TAG_KINDS:  # 加盟協会・リスト種類の id、または 'none'（1つも付いていない施設）
@@ -117,6 +119,7 @@ def _list_query():
     return q
 
 
+NO_INDUSTRY_PARAM = '__none__'
 # 電話番号が同じ施設がほかにある（一覧の「リスト重複」の目印）。統合はせず、施設（カルテ）は別々のまま
 PHONE_DUPLICATE_EXISTS = '''EXISTS (SELECT 1 FROM telema_companies dup WHERE dup.phone_normalized = c.phone_normalized AND dup.id <> c.id AND dup.is_active = 1)'''
 PHONE_DUPLICATE_COND = f"COALESCE(c.phone_normalized IS NOT NULL AND c.phone_normalized <> '' AND {PHONE_DUPLICATE_EXISTS}, FALSE)"
@@ -157,7 +160,16 @@ def _filtered_companies(q, user):
     if q['user'] is not None:
         where.append('c.is_user = %s')
         params.append(int(q['user']))
-    for col in ('industry', 'prefecture', 'city', 'temperature'):
+    if q['industry']:
+        names = [v for v in q['industry'] if v != NO_INDUSTRY_PARAM]
+        conds = []
+        if names:
+            conds.append('c.industry = ANY(%s)')
+            params.append(names)
+        if NO_INDUSTRY_PARAM in q['industry']:
+            conds.append("COALESCE(btrim(c.industry), '') = ''")
+        where.append(f"({' OR '.join(conds)})")
+    for col in ('prefecture', 'city', 'temperature'):
         if q[col]:
             where.append(f'c.{col} = %s')
             params.append(q[col])
