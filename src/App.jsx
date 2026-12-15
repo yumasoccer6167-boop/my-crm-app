@@ -2847,7 +2847,7 @@ function NavItem({ icon, label, isActive, onClick, badge }) {
 }
 
 // ---------- 非表示項目 ----------
-// 左のメニューから外せるページ・機能の一覧（id は個人設定の hiddenItems に保存する）。マイページ・個人設定・設定・管理・非表示項目は外せない
+// 左のメニューやテレマリストのタブから外せるページ・機能の一覧（id は個人設定の hiddenItems に保存する）。マイページ・個人設定・設定・管理・非表示項目は外せない
 const HIDEABLE_ITEMS = [
   { id: 'customers', label: '顧客リスト', kind: 'ページ' },
   { id: 'telema', label: 'テレマリスト', kind: 'ページ' },
@@ -2860,9 +2860,15 @@ const HIDEABLE_ITEMS = [
   { id: 'competitors', label: '競合企業分析', kind: 'ページ' },
   { id: 'success_cases', label: '事例管理', kind: 'ページ' },
   { id: 'my_rules', label: 'マイルール', kind: '機能', note: 'マイページの中の「マイルール」のタブです' },
+  { id: 'telema_network', label: 'つながり', kind: 'タブ', note: 'テレマリストの上にあるタブです' },
+  { id: 'telema_recalls', label: '再コール（テレマリスト内）', kind: 'タブ', note: 'テレマリストの上にあるタブです。左のメニューの「再コール」はそのままです' },
+  { id: 'telema_visits', label: '訪問ルート', kind: 'タブ', note: 'テレマリストの上にあるタブです' },
 ];
 // まだ一度も設定していない人は、日報とマイルールを非表示にした状態から始める
 const DEFAULT_HIDDEN_ITEMS = ['daily_report', 'my_rules'];
+// テレマリストの中のタブは、最初から非表示。「メニューに戻す」を押したものだけを shownTelemaTabs に覚える
+// （先に非表示項目を設定した人の hiddenItems にも、同じように効くように、分けて保存する）
+const TELEMA_TAB_ITEMS = ['telema_network', 'telema_recalls', 'telema_visits'];
 
 // ---------- 事務所／出先の表示 ----------
 // 出先は、再コールだけを出すシンプルな画面（スマホ向け）。端末ごとに覚える（会社のパソコンは事務所、スマホは出先、のように使い分けられる）
@@ -2939,7 +2945,15 @@ export default function App() {
   // ---- マイページ（個人設定） ----
   const myKey = user?.username || '';
   const myPersonal = (personalSettings || {})[myKey] || {};
-  const hiddenItems = Array.isArray(myPersonal.hiddenItems) ? myPersonal.hiddenItems : DEFAULT_HIDDEN_ITEMS;
+  const shownTelemaTabs = Array.isArray(myPersonal.shownTelemaTabs) ? myPersonal.shownTelemaTabs : [];
+  const hiddenItems = [
+    ...(Array.isArray(myPersonal.hiddenItems) ? myPersonal.hiddenItems : DEFAULT_HIDDEN_ITEMS).filter(id => !TELEMA_TAB_ITEMS.includes(id)),
+    ...TELEMA_TAB_ITEMS.filter(id => !shownTelemaTabs.includes(id)),
+  ];
+  const changeHiddenItems = (next) => updatePersonal({
+    hiddenItems: next.filter(id => !TELEMA_TAB_ITEMS.includes(id)),
+    shownTelemaTabs: TELEMA_TAB_ITEMS.filter(id => !next.includes(id)),
+  });
   const updatePersonal = (patch) => setPersonalSettings(prev => ({ ...(prev || {}), [myKey]: { ...((prev || {})[myKey] || {}), ...patch } }));
 
   // ---- アップデートのお知らせ ----
@@ -3081,7 +3095,7 @@ export default function App() {
             </div>
             <div className="flex-1 overflow-y-auto p-3">
               <Suspense fallback={<p className="text-slate-400 font-semibold text-sm">読み込み中...</p>}>
-                <TelemaApp appointmentTemplates={appointmentTemplates || []} successCases={successCases || []} openCompanyRequest={fieldKarteRequest} />
+                <TelemaApp appointmentTemplates={appointmentTemplates || []} successCases={successCases || []} openCompanyRequest={fieldKarteRequest} hiddenPages={hiddenItems} />
               </Suspense>
             </div>
           </div>
@@ -3181,6 +3195,7 @@ export default function App() {
               appointmentTemplates={appointmentTemplates || []}
               successCases={successCases || []}
               openCompanyRequest={telemaRequest}
+              hiddenPages={hiddenItems}
               onOpenSuccessCase={(caseId) => { setSuccessCaseRequest({ ts: Date.now(), caseId }); setActiveTab('success_cases'); }}
               onCreateSuccessCase={(create) => { setSuccessCaseRequest({ ts: Date.now(), create }); setActiveTab('success_cases'); }}
             />
@@ -3238,7 +3253,7 @@ export default function App() {
         {activeTab === 'hidden_items' && (
           <HiddenItems
             catalog={HIDEABLE_ITEMS} hidden={hiddenItems}
-            onChange={(next) => updatePersonal({ hiddenItems: next })}
+            onChange={changeHiddenItems}
             onOpen={(id) => setActiveTab(id)}
           />
         )}

@@ -38,7 +38,7 @@ export default function HiddenItems({ catalog, hidden, onChange, onOpen }) {
   return (
     <div className="space-y-6 max-w-3xl">
       <p className="text-sm text-slate-600">
-        使わなくなったページや機能を、左のメニューから外してここにしまっておけます。しまっても、データは消えません。いつでも「メニューに戻す」で元に戻せます。この設定は、あなたの画面だけに反映されます。
+        使わなくなったページや機能を、左のメニューやテレマリストのタブから外して、ここにしまっておけます。しまっても、データは消えません。いつでも「メニューに戻す」で元に戻せます。この設定は、あなたの画面だけに反映されます。
       </p>
 
       <section>

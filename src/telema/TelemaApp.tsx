@@ -38,6 +38,7 @@ export default function TelemaApp({
   appointmentTemplates = [],
   successCases = [],
   openCompanyRequest = null,
+  hiddenPages = [],
   onOpenSuccessCase = () => {},
   onCreateSuccessCase = () => {},
 }: {
@@ -45,6 +46,8 @@ export default function TelemaApp({
   successCases?: SuccessCase[];
   /** 事例管理から「カルテを開く」で来たときに、その施設のカルテへ移動する（ts は同じ施設を続けて開けるようにするための値） */
   openCompanyRequest?: { ts: number; companyId: number } | null;
+  /** 「非表示項目」にしまったもの。該当するタブは出さない */
+  hiddenPages?: string[];
   onOpenSuccessCase?: (id: number) => void;
   onCreateSuccessCase?: (prefill: SuccessCasePrefill) => void;
 }) {
@@ -52,7 +55,7 @@ export default function TelemaApp({
     if (openCompanyRequest) void router.navigate(`/companies/${openCompanyRequest.companyId}`);
   }, [openCompanyRequest]);
   return (
-    <HostProvider value={{ appointmentTemplates, successCases, openSuccessCase: onOpenSuccessCase, createSuccessCase: onCreateSuccessCase, openCompany: () => {} }}>
+    <HostProvider value={{ appointmentTemplates, successCases, openSuccessCase: onOpenSuccessCase, createSuccessCase: onCreateSuccessCase, openCompany: () => {}, hiddenPages }}>
       <MastersProvider>
         <RouterProvider router={router} />
       </MastersProvider>

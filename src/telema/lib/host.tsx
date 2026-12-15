@@ -36,6 +36,8 @@ type Host = {
   createSuccessCase: (prefill: SuccessCasePrefill) => void;
   /** テレマリストの顧客カルテを開く（数値分析の画面から施設を開くときに使う） */
   openCompany: (id: number) => void;
+  /** 「非表示項目」にしまったもの（テレマリストの中のタブは telema_network など） */
+  hiddenPages?: string[];
 };
 const Ctx = createContext<Host>({ appointmentTemplates: [], successCases: [], openSuccessCase: () => {}, createSuccessCase: () => {}, openCompany: () => {} });
 

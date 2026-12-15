@@ -1,6 +1,6 @@
 """施設一覧・会社カルテ・先方担当者。"""
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import quote
 
 from flask import Response, jsonify, request
@@ -12,7 +12,7 @@ from .normalize import (display_phone, extract_domain, normalize_address, normal
                         normalize_phone, normalize_postal_code, split_prefecture_city, escape_like)
 from .routes import bp
 from .xlsx import build_xlsx
-from .validate import Bool, Email, Enum, Int, IntList, IsoDatetime, Num, Str, parse, parse_id
+from .validate import Bool, Email, Enum, Int, IntList, IsoDatetime, Num, Str, iso_utc, parse, parse_id
 
 TEMPERATURES = ['unrated', 'low', 'mid', 'high']
 
@@ -37,6 +37,25 @@ SORTS = {
     'google_rating': ['c.google_rating IS NULL', 'c.google_rating'],
     'google_review_count': ['c.google_review_count IS NULL', 'c.google_review_count'],
 }
+
+
+# 最終架電の絞り込みの選択肢。WITHIN は「今日を含めて N 日以内に架電した」、OVER は「最後の架電が N 日以上前」
+LAST_CALL_WITHIN = {'today': 1, 'within7': 7, 'within30': 30}
+LAST_CALL_OVER = {'over7': 7, 'over30': 30, 'over90': 90}
+
+
+def _filter_date(value):
+    """日付の入力欄の値（YYYY-MM-DD）。入力の途中（年が 0002 など）や読めない値は、指定なしとして扱う"""
+    try:
+        d = datetime.strptime(value or '', '%Y-%m-%d')
+    except ValueError:
+        return None
+    return value if 1900 <= d.year <= 2999 else None
+
+
+def _jst_midnight(value, days=0):
+    """YYYY-MM-DD の日の0時（JST）を、比べるためのUTCの文字列にする。days で翌日以降にずらせる"""
+    return iso_utc(datetime.strptime(value, '%Y-%m-%d').replace(tzinfo=JST) + timedelta(days=days))
 
 
 def _list_query():
@@ -105,6 +124,12 @@ def _list_query():
     q['next_call'] = get('next_call')
     if q['next_call'] not in (None, 'today', 'overdue', 'week', 'none'):
         raise ApiError(400, 'validation_error', '入力内容に誤りがあります（next_call: 選択肢にない値です）')
+    # 最終架電（最後に架電した日。日本時間の日付で比べる）。'range' のときは last_from〜last_to（どちらも含む。片方だけでもよい）
+    q['last_call'] = get('last_call')
+    if q['last_call'] not in (None, 'never', 'range', *LAST_CALL_WITHIN, *LAST_CALL_OVER):
+        raise ApiError(400, 'validation_error', '入力内容に誤りがあります（last_call: 選択肢にない値です）')
+    for k in ('last_from', 'last_to'):
+        q[k] = _filter_date(get(k)) if q['last_call'] == 'range' else None
     q['rating_min'] = num('rating_min', lo=0, hi=5)
     q['rating_max'] = num('rating_max', lo=0, hi=5)       # 口コミ評価は 下限〜上限 の幅で絞れる（どちらもその値を含む）
     q['reviews_min'] = num('reviews_min', True, lo=0)
@@ -218,6 +243,22 @@ def _filtered_companies(q, user):
             params.append(jst_day_range(7)[1])
         else:
             where.append('c.next_call_at IS NULL')
+
+    if q['last_call'] in LAST_CALL_WITHIN:
+        where.append('c.last_called_at >= %s')
+        params.append(jst_day_range(1 - LAST_CALL_WITHIN[q['last_call']])[0])
+    elif q['last_call'] in LAST_CALL_OVER:
+        where.append('c.last_called_at < %s')
+        params.append(jst_day_range(1 - LAST_CALL_OVER[q['last_call']])[0])
+    elif q['last_call'] == 'never':
+        where.append('c.last_called_at IS NULL')
+    elif q['last_call'] == 'range':
+        if q['last_from']:
+            where.append('c.last_called_at >= %s')
+            params.append(_jst_midnight(q['last_from']))
+        if q['last_to']:
+            where.append('c.last_called_at < %s')
+            params.append(_jst_midnight(q['last_to'], 1))
 
     if q['phone_duplicate'] is not None:
         where.append(PHONE_DUPLICATE_COND if q['phone_duplicate'] == '1' else f'NOT {PHONE_DUPLICATE_COND}')

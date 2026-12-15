@@ -1,4 +1,7 @@
 """リストの絞り込み：協会会長・協会役員の園だけ／姉妹園を表示しない。"""
+from datetime import datetime, timedelta
+
+from telema.common import JST, jst_day_range
 
 
 def make_company(client, name, org=None, hq=0, assigned=None):
@@ -162,3 +165,29 @@ def test_業種と施設類型は複数を選んで絞り込める(client):
     assert n('industry=__none__') == ['D', 'E']                                  # 未設定
     assert n('industry=絞込保育所%7C__none__') == ['B', 'D', 'E']
     assert client.api('/companies/export?q=業種絞込園&industry=絞込こども園%7C絞込幼稚園')[0] == 200
+
+
+def test_最終架電の日付で絞り込める(client):
+    def add(name, days_ago, hour=12):
+        cid = make_company(client, name)
+        if days_ago is not None:
+            client.sql("UPDATE telema_companies SET last_called_at = %s::timestamptz + make_interval(hours => %s) WHERE id = %s",
+                       (jst_day_range(-days_ago)[0], hour, cid))
+    # A=今日、B=6日前、C=7日前、D=30日前、E=100日前、F=架電なし
+    for name, days_ago in (('架電絞込園A', 0), ('架電絞込園B', 6), ('架電絞込園C', 7), ('架電絞込園D', 30), ('架電絞込園E', 100), ('架電絞込園F', None)):
+        add(name, days_ago, 0)                                                     # 日本時間の0時ちょうどでも、その日に入る
+    n = lambda qs: names(client, qs, q='架電絞込園')
+    assert n('last_call=today') == ['A']
+    assert n('last_call=within7') == ['A', 'B'] and n('last_call=over7') == ['C', 'D', 'E']
+    assert n('last_call=within30') == ['A', 'B', 'C'] and n('last_call=over30') == ['D', 'E']
+    assert n('last_call=over90') == ['E']
+    assert n('last_call=never') == ['F']
+    day = lambda days_ago: (datetime.now(JST) - timedelta(days=days_ago)).strftime('%Y-%m-%d')
+    assert n(f'last_call=range&last_from={day(30)}&last_to={day(7)}') == ['C', 'D']   # 開始日も終了日も含む
+    assert n(f'last_call=range&last_from={day(6)}') == ['A', 'B']
+    assert n(f'last_call=range&last_to={day(30)}') == ['D', 'E']
+    assert n('last_call=range') == ['A', 'B', 'C', 'D', 'E', 'F']                    # 日付を入れるまでは絞らない
+    assert n('last_call=range&last_from=0002-01-01') == ['A', 'B', 'C', 'D', 'E', 'F']   # 年を入力している途中の値
+    assert n(f'last_from={day(0)}') == ['A', 'B', 'C', 'D', 'E', 'F']               # 期間指定でなければ、日付は使わない
+    assert client.api('/companies?last_call=x')[0] == 400
+    assert client.api(f'/companies/export?q=架電絞込園&last_call=range&last_from={day(30)}')[0] == 200

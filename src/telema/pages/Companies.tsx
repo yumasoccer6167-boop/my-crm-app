@@ -12,7 +12,7 @@ import { PREFECTURES } from "../shared/prefectures";
 import type { Association, ListType, Tag } from "../types";
 import { useApi } from "../lib/useApi";
 
-const FILTER_KEYS = ["q", "source_id", "user", "category", "status_id", "visit_purpose", "industry", "prefecture", "city", "assigned", "list_type", "association", "association_role", "vendor", "phone_duplicate", "has_siblings", "no_contract", "contract_product", "hide_siblings", "temperature", "next_call", "rating_min", "rating_max", "reviews_min", "sort", "order", "page"] as const;
+const FILTER_KEYS = ["q", "source_id", "user", "category", "status_id", "visit_purpose", "industry", "prefecture", "city", "assigned", "list_type", "association", "association_role", "vendor", "phone_duplicate", "has_siblings", "no_contract", "contract_product", "hide_siblings", "temperature", "next_call", "last_call", "last_from", "last_to", "rating_min", "rating_max", "reviews_min", "sort", "order", "page"] as const;
 
 // 口コミ評価の絞り込みの選択肢（0.5刻み）
 const RATING_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
@@ -175,6 +175,31 @@ export function Companies() {
             <option value="week">1週間以内</option>
             <option value="none">未設定</option>
           </select>
+          {/* 最終架電（最後に架電した日）。期間を指定すると、開始日と終了日の入力欄が出る（片方だけでもよい） */}
+          <select
+            value={query.last_call ?? ""}
+            onChange={(e) => update({ last_call: e.target.value || undefined, last_from: undefined, last_to: undefined })}
+            aria-label="最終架電"
+            className={selectCls}
+          >
+            <option value="">最終架電</option>
+            <option value="today">今日架電した</option>
+            <option value="within7">7日以内に架電した</option>
+            <option value="within30">30日以内に架電した</option>
+            <option value="over7">最終架電が7日以上前</option>
+            <option value="over30">最終架電が30日以上前</option>
+            <option value="over90">最終架電が90日以上前</option>
+            <option value="never">一度も架電していない</option>
+            <option value="range">最終架電の期間を指定</option>
+          </select>
+          {/* 日付の欄は value で固定しない（固定すると、打っている途中で書き戻されて、日が2桁で入らない） */}
+          {query.last_call === "range" && (
+            <div className="flex items-center gap-1 text-sm text-slate-600">
+              <input type="date" max="9999-12-31" aria-label="最終架電の開始日" defaultValue={query.last_from ?? ""} onChange={(e) => update({ last_from: e.target.value || undefined })} className={selectCls} />
+              〜
+              <input type="date" max="9999-12-31" aria-label="最終架電の終了日" defaultValue={query.last_to ?? ""} onChange={(e) => update({ last_to: e.target.value || undefined })} className={selectCls} />
+            </div>
+          )}
           <select {...sel("temperature")}>
             <option value="">温度感</option>
             {TEMPERATURES.map((t) => (

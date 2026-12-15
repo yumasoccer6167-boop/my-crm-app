@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import type { CompanyListItem, Contact } from "../../types";
 import { api, unwrap } from "../../lib/api";
+import { useHost } from "../../lib/host";
 import { useApi } from "../../lib/useApi";
 import { CompanyPicker } from "../CompanyPicker";
 import { Button, Card, Empty, ErrorBox, inputCls, StatusBadge } from "../ui";
@@ -11,6 +12,8 @@ const empty: Draft = { other: null, otherContacts: [], contactId: "", otherConta
 
 /** 施設どうしの知り合い関係。相関図（/network）の線になる */
 export function RelationsCard({ companyId, contacts, editable }: { companyId: number; contacts: Contact[]; editable: boolean }) {
+  // 相関図は「つながり」のページにあるので、そのタブを非表示にしている間はリンクも出さない
+  const showNetwork = !useHost().hiddenPages?.includes("telema_network");
   const id = String(companyId);
   const list = useApi(() => unwrap(api.companies[":id"].relations.$get({ param: { id } })), [id]);
   // 同じ加盟協会の施設は、登録しなくても自動でつながる（協会名が詳細になる）
@@ -129,9 +132,11 @@ export function RelationsCard({ companyId, contacts, editable }: { companyId: nu
       title={
         <>
           つながり{items.length > 0 && <span className="ml-1 font-normal text-slate-500">{items.length}</span>}
-          <Link to={`/network?focus=${companyId}`} className="ml-2 text-xs font-normal text-indigo-700 hover:underline">
-            相関図
-          </Link>
+          {showNetwork && (
+            <Link to={`/network?focus=${companyId}`} className="ml-2 text-xs font-normal text-indigo-700 hover:underline">
+              相関図
+            </Link>
+          )}
         </>
       }
       action={
