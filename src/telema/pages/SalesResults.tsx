@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import type { FirstResult, SalesResult, SalesResultItem, SalesScoreRow } from "../types";
+import type { FirstResult, SalesResult, SalesResultItem, SalesResultsData, SalesScoreRow } from "../types";
 import { api, unwrap } from "../lib/api";
 import { fmtDateTime, todayJst } from "../lib/format";
 import { useMasters } from "../lib/masters";
@@ -39,7 +39,8 @@ export function SalesResults({ salesOnly = false }: { salesOnly?: boolean }) {
   const [tab, setTab] = useState<Tab>("sales");
   const [from, setFrom] = useState(monthStart(today));
   const [to, setTo] = useState(today);
-  const [userId, setUserId] = useState("");
+  // 左のメニューの「営業結果管理」は、ログインしている人の分で絞った状態から開く（数値分析の中では、これまでどおり全員）
+  const [userId, setUserId] = useState(salesOnly ? String(me.id) : "");
   const [result, setResult] = useState<string>("");
 
   const setRange = (f: string, t: string) => {
@@ -51,7 +52,7 @@ export function SalesResults({ salesOnly = false }: { salesOnly?: boolean }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-600">
-        訪問記録を登録すると、自動でここに反映されます。{me.role === "sales" ? "自分の記録だけを表示しています。" : "全員分を表示しています。"}
+        訪問記録を登録すると、自動でここに反映されます。{me.role === "sales" || userId === String(me.id) ? "自分の記録を表示しています。" : userId ? "選んだ担当者の記録を表示しています。" : "全員分を表示しています。"}
       </p>
       {/* 左のメニューの「営業結果管理」から開いたときは、営業結果管理だけを出す */}
       {!salesOnly && <div className="flex flex-wrap items-center gap-2">
@@ -208,17 +209,17 @@ function FirstSummary({ summary, loading }: { summary: { first_visits: number; s
 }
 
 /** 商談件数・契約件数・粗利・台数・落ち率（期間・担当者で絞り込んだ全件） */
-function SalesSummary({ summary, loading }: { summary: { deals: number; contracts: number; gross_profit: number; units: number }; loading: boolean }) {
+function SalesSummary({ summary, loading }: { summary: NonNullable<SalesResultsData["sales_summary"]>; loading: boolean }) {
   return (
     <SummaryTiles
       loading={loading}
       columns="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
       items={[
-        { label: "商談件数", value: `${summary.deals.toLocaleString()}件`, note: "営業の訪問記録（返事待ち対応は含みません）" },
+        { label: "商談件数", value: `${summary.deals.toLocaleString()}件`, note: "営業の訪問記録。同じ月の同じ法人は1件（返事待ち対応は含みません）" },
         { label: "契約件数", value: `${summary.contracts.toLocaleString()}件`, note: "即決受注と、返事待ち対応の受注" },
         { label: "粗利", value: fmtP(summary.gross_profit), note: "受注の記録の合計" },
         { label: "台数", value: `${summary.units.toLocaleString()}台`, note: "受注の記録の合計" },
-        { label: "落ち率", value: summary.deals === 0 ? "—" : rate(summary.contracts, summary.deals), note: "契約件数 ÷ 商談件数" },
+        { label: "落ち率", value: summary.deal_companies === 0 ? "—" : rate(summary.won_companies, summary.deal_companies), note: `受注した法人 ${summary.won_companies}社 ÷ 商談した法人 ${summary.deal_companies}社` },
       ]}
     />
   );
@@ -328,6 +329,8 @@ function Scorecard({ query }: { query: { date_from: string; date_to: string; use
       first_visits: t.first_visits + r.first_visits,
       user_visits: t.user_visits + r.user_visits,
       sales_visits: t.sales_visits + r.sales_visits,
+      deal_companies: t.deal_companies + r.deal_companies,
+      won_companies: t.won_companies + r.won_companies,
       reply_won: t.reply_won + r.reply_won,
       reply_ng: t.reply_ng + r.reply_ng,
       reply_resales: t.reply_resales + r.reply_resales,
@@ -341,7 +344,7 @@ function Scorecard({ query }: { query: { date_from: string; date_to: string; use
       gross_profit: t.gross_profit + r.gross_profit,
       units: t.units + r.units,
     }),
-    { user_id: null, user_name: "合計", first_visits: 0, user_visits: 0, sales_visits: 0, reply_won: 0, reply_ng: 0, reply_resales: 0, first_scheduled: 0, first_no_prospect: 0, won: 0, waiting: 0, ng: 0, resales: 0, amount: 0, gross_profit: 0, units: 0 },
+    { user_id: null, user_name: "合計", first_visits: 0, user_visits: 0, sales_visits: 0, deal_companies: 0, won_companies: 0, reply_won: 0, reply_ng: 0, reply_resales: 0, first_scheduled: 0, first_no_prospect: 0, won: 0, waiting: 0, ng: 0, resales: 0, amount: 0, gross_profit: 0, units: 0 },
   );
   const cols: { label: string; get: (r: SalesScoreRow) => string }[] = [
     { label: "初回訪問", get: (r) => String(r.first_visits) },
@@ -354,7 +357,7 @@ function Scorecard({ query }: { query: { date_from: string; date_to: string; use
     { label: "返事待ち後の受注", get: (r) => String(r.reply_won) },
     { label: "NG", get: (r) => String(r.ng + r.reply_ng) },
     { label: "再営業", get: (r) => String(r.resales + r.reply_resales) },
-    { label: "受注率", get: (r) => rate(r.won + r.reply_won, r.sales_visits) },
+    { label: "受注率", get: (r) => rate(r.won_companies, r.deal_companies) },
     { label: "受注金額", get: (r) => yen(r.amount) },
     { label: "粗利", get: (r) => fmtP(r.gross_profit) },
     { label: "台数", get: (r) => String(r.units) },
@@ -393,7 +396,7 @@ function Scorecard({ query }: { query: { date_from: string; date_to: string; use
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-left text-xs text-slate-400">受注率＝（即決受注＋返事待ち後の受注）÷ 営業の件数。NG・再営業は、返事待ち対応の結果も含みます。受注金額・粗利・台数は、受注の記録の合計です。</p>
+          <p className="mt-2 text-left text-xs text-slate-400">受注率＝受注した法人の数 ÷ 商談した法人の数。NG・再営業は、返事待ち対応の結果も含みます。受注金額・粗利・台数は、受注の記録の合計です。</p>
         </div>
       )}
     </Card>

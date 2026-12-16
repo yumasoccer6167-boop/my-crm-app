@@ -9,7 +9,7 @@ from math import ceil
 
 from flask import jsonify, request
 
-from .common import CT_UNITS_OWNER, JST, audit, jst_month_range
+from .common import CT_UNITS_OWNER, DEAL_COMPANY, FIRST_DEAL_OF_MONTH, JST, audit, jst_month_range
 from .context import ApiError, body, current_user, db, forbidden
 from .routes import bp
 from .validate import Int, parse
@@ -200,7 +200,7 @@ def actuals(d, uid, date_from, date_to):
 
     v = d.first(
         f'''SELECT COUNT(*) FILTER (WHERE vp.name = %s)::int AS first_visits, COUNT(*) FILTER (WHERE vp.name = %s)::int AS user_visits,
-                   COUNT(*) FILTER (WHERE vp.name = %s)::int AS sales_visits,
+                   COUNT(*) FILTER (WHERE vp.name = %s AND {FIRST_DEAL_OF_MONTH})::int AS sales_visits,
                    COUNT(*) FILTER (WHERE vp.name = %s AND cl.sales_result = 'won')::int AS won, COUNT(*) FILTER (WHERE vp.name = %s AND cl.sales_result = 'waiting')::int AS waiting,
                    COUNT(*) FILTER (WHERE vp.name = %s AND cl.sales_result = 'ng')::int AS ng, COUNT(*) FILTER (WHERE vp.name = %s AND cl.sales_result = 'resales')::int AS resales,
                    COUNT(*) FILTER (WHERE vp.name = %s AND cl.first_result = 'scheduled')::int AS first_scheduled,
@@ -216,6 +216,14 @@ def actuals(d, uid, date_from, date_to):
              WHERE cl.is_active = 1 AND cl.record_type = 'reply' AND cl.called_at::timestamptz >= %s AND cl.called_at::timestamptz < %s AND {who_call}''',
         [start, end, *who_contract])
     v.update(reply)
+    # 落ち率の元：商談した法人（営業の訪問か受注の記録がある）と、受注した法人
+    v.update(d.first(
+        f'''SELECT COUNT(DISTINCT {DEAL_COMPANY})::int AS deal_companies,
+                   COUNT(DISTINCT {DEAL_COMPANY}) FILTER (WHERE cl.sales_result = 'won')::int AS won_companies
+              FROM telema_call_logs cl LEFT JOIN telema_visit_purposes vp ON vp.id = cl.visit_purpose_id JOIN telema_companies c ON c.id = cl.company_id AND c.is_active = 1
+             WHERE cl.is_active = 1 AND ((cl.record_type = 'visit' AND vp.name = %s) OR (cl.record_type = 'reply' AND cl.sales_result = 'won'))
+               AND cl.called_at::timestamptz >= %s AND cl.called_at::timestamptz < %s AND {who_call}''',
+        [SALES, start, end, *who_contract]))
 
     ct = d.first(
         f'''SELECT COUNT(*) FILTER (WHERE {by_sales})::int AS orders, COALESCE(SUM(ct.amount) FILTER (WHERE {by_sales}), 0)::bigint AS amount,
@@ -239,8 +247,8 @@ def actuals(d, uid, date_from, date_to):
 
     return {
         'user_id': uid, 'date_from': date_from.isoformat(), 'date_to': date_to.isoformat(),
-        # 営業落ち率＝契約件数（即決受注＋返事待ち対応の受注）÷ 商談（営業の訪問）件数
-        'visits': {**v, 'fall_rate': _ratio(v['won'] + v['reply_won'], v['sales_visits'])},
+        # 営業落ち率＝受注した法人の数 ÷ 商談した法人の数
+        'visits': {**v, 'fall_rate': _ratio(v['won_companies'], v['deal_companies'])},
         'orders': {
             **ct,
             'unit_price': _ratio(ct['amount_with_units'], ct['units_with_amount']),

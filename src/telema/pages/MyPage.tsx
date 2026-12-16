@@ -461,7 +461,7 @@ function AnalysisBody({ data }: { data: MyAnalysis }) {
           <Kpi label="1契約あたり台数" value={dec(s.units_per_deal, "台")} sub="同じ施設・同じ日の契約は1契約" />
           <Kpi label="単月平均粗利" value={s.monthly_gross_profit == null ? "—" : fmtP(s.monthly_gross_profit)} sub={`合計 ${fmtP(s.gross_profit)} ÷ ${s.months}か月`} />
           <Kpi label="単月平均台数" value={dec(s.monthly_units, "台")} sub={`合計 ${num(s.units)}台 ÷ ${s.months}か月`} />
-          <Kpi label="落率" value={pctOf(s.fall_rate)} sub={`受注 ${num(s.companies)}社 ÷ 商談 ${num(s.sales_visits)}件`} />
+          <Kpi label="落率" value={pctOf(s.fall_rate)} sub={`受注した法人 ${num(s.companies)}社 ÷ 商談した法人 ${num(s.deal_companies)}社`} />
         </div>
         <p className="mt-2 text-xs text-slate-500">単月平均は、最初の契約の月から今月までの月数で割っています（契約のない月も1か月として数えます）。</p>
       </Card>
@@ -475,14 +475,14 @@ function AnalysisBody({ data }: { data: MyAnalysis }) {
 
       <Card title="商材別落率">
         <HBars
-          rows={data.product_rates.map((p) => ({ key: p.name, label: p.name, value: (p.fall_rate ?? 0) * 100, note: p.deals === 0 ? `${num(p.companies)}社/商談なし` : `${num(p.companies)}社/${num(p.deals)}件` }))}
-          valueLabel="落率（右は 受注社数/商談件数）"
+          rows={data.product_rates.map((p) => ({ key: p.name, label: p.name, value: (p.fall_rate ?? 0) * 100, note: p.deal_companies === 0 ? "商談なし" : `${num(p.companies)}社/${num(p.deal_companies)}社` }))}
+          valueLabel="落率（右は 受注した法人/商談した法人）"
           color="#e11d48"
           labelWidth="8rem"
           format={(n) => `${n.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`}
         />
         <p className="mt-2 text-xs text-slate-500">
-          落率は、受注社数（契約情報がある施設の数。同じ施設は1社）÷ 商談件数（自分の「営業」の訪問記録の数。全期間）です。商材別の商談件数は、訪問記録に登録した商材ごとに数えます（商材を選んでいない商談は、全体にだけ入ります）。
+          落率は、受注した法人の数 ÷ 商談した法人の数（全期間）です。商談した法人は、自分の「営業」の訪問記録がある法人、受注した法人は、そのうち契約情報がある法人です。商材別は、訪問記録に登録した商材ごとに数えます（商材を選んでいない訪問は、全体に入ります）。
         </p>
       </Card>
 

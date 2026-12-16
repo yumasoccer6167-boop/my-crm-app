@@ -21,6 +21,33 @@ CONTRACT_COUNT_EXPR = (
 CONTRACT_COUNT_COLUMN = f'{CONTRACT_COUNT_EXPR} AS contract_count'
 NO_CONTRACT_COND = f'(c.is_user = 1 AND {CONTRACT_COUNT_EXPR} = 0)'       # 一覧の「契約情報未登録」の施設（ユーザーなのに契約情報が無い）
 
+def _deal_key(company):
+    """法人ごとのまとまり。法人が登録されていない施設は、施設ごと"""
+    return f"COALESCE('o' || {company}.organization_id, 'c' || {company}.id)"
+
+
+def jst_month(column):
+    """UTCの日時の文字列の列を、日本時間の月（YYYY-MM）にするSQL"""
+    return f"to_char({column}::timestamptz AT TIME ZONE 'Asia/Tokyo', 'YYYY-MM')"
+
+
+DEAL_KEY = _deal_key('c')
+# 商談件数の数え方：同じ担当者の、同じ月（日本時間）の、同じ法人への「営業」の訪問は、まとめて1件。
+# その月の最初の訪問の日に数えるので、日・週・月のどの期間で足しても、月の件数と合う。
+# 外側のクエリで、訪問記録を cl、施設を c の名前にして使う
+FIRST_DEAL_OF_MONTH = f'''NOT EXISTS (
+    SELECT 1 FROM telema_call_logs pd
+      JOIN telema_companies pc ON pc.id = pd.company_id AND pc.is_active = 1
+      JOIN telema_visit_purposes pv ON pv.id = pd.visit_purpose_id AND pv.name = '営業'
+     WHERE pd.is_active = 1 AND pd.record_type = 'visit' AND pd.user_id IS NOT DISTINCT FROM cl.user_id
+       AND {_deal_key('pc')} = {DEAL_KEY}
+       AND {jst_month('pd.called_at')} = {jst_month('cl.called_at')}
+       AND (pd.called_at::timestamptz, pd.id) < (cl.called_at::timestamptz, cl.id))'''
+
+# 落ち率＝受注した法人の数 ÷ 商談した法人の数。法人を数えるときのまとまり（担当者が違えば別に数えるので、担当者ごとの数字の合計が全体と合う）。
+# 商談した法人は、「営業」の訪問か受注の記録がある法人。前の月に訪問して今月受注した法人も入るので、落ち率は100%を超えない
+DEAL_COMPANY = f"(COALESCE(cl.user_id, 0)::text || ':' || {DEAL_KEY})"
+
 # 施設一覧に出す「協会会長がいる施設」の印（施設または法人の有効な担当者に、協会会長がいる）。一覧で王冠マークを出すのに使う
 ASSOCIATION_CHAIR_EXISTS = (
     'EXISTS (SELECT 1 FROM telema_contacts kc WHERE kc.is_active = 1 AND kc.is_association_chair = 1 '

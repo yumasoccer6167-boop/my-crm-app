@@ -639,7 +639,7 @@ export type SalesResultsData = {
   /** 初回訪問結果管理（kind=first）の集計。期間・担当者の中の全件で、結果の絞り込みには左右されない。営業結果管理では null */
   summary: { first_visits: number; scheduled: number } | null;
   /** 営業結果管理（kind=sales）の集計。絞り込みの扱いは summary と同じ。粗利は円。初回訪問結果管理では null */
-  sales_summary: { deals: number; contracts: number; gross_profit: number; units: number } | null;
+  sales_summary: { deals: number; contracts: number; deal_companies: number; won_companies: number; gross_profit: number; units: number } | null;
   date_from: string;
   date_to: string;
 };
@@ -651,6 +651,9 @@ export type SalesScoreRow = {
   first_visits: number;
   user_visits: number;
   sales_visits: number;
+  /** 落ち率（受注率）の元：商談した法人・受注した法人の数 */
+  deal_companies: number;
+  won_companies: number;
   reply_won: number;
   reply_ng: number;
   reply_resales: number;
@@ -715,14 +718,14 @@ export type MyAnalysis = {
     units_per_deal: number | null;
     monthly_gross_profit: number | null;
     monthly_units: number | null;
-    /** 受注社数（契約がある施設の数）・商談件数（自分の営業の訪問記録）・落率（受注社数 ÷ 商談件数の割合。商談件数が0なら null） */
+    /** 受注した法人の数・商談した法人の数・落率（受注した法人 ÷ 商談した法人の割合。商談した法人がなければ null） */
     companies: number;
-    sales_visits: number;
+    deal_companies: number;
     fall_rate: number | null;
   };
   products: { name: string; orders: number; gross_profit: number; avg_gross_profit: number | null }[];
-  /** 商材別の落率（受注社数 ÷ 商談件数の割合）。商談件数が0なら fall_rate は null */
-  product_rates: { name: string; companies: number; deals: number; fall_rate: number | null }[];
+  /** 商材別の落率（受注した法人 ÷ 商談した法人の割合）。商談した法人がなければ fall_rate は null */
+  product_rates: { name: string; companies: number; deal_companies: number; fall_rate: number | null }[];
   industries: { name: string; orders: number }[];
   months: { month: string; orders: number; gross_profit: number; units: number }[];
 };
@@ -774,6 +777,9 @@ export type AnalyticsData = {
     reply_resales: number;
     first_scheduled: number;
     first_no_prospect: number;
+    /** 落ち率の元：商談した法人・受注した法人の数 */
+    deal_companies: number;
+    won_companies: number;
     fall_rate: number | null;
   };
   orders: { orders: number; amount: number; gross_profit: number; units: number; corporations: number; unit_price: number | null; corporation_price: number | null };

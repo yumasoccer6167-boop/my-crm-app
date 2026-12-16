@@ -23,9 +23,9 @@
 2ページ（GET /mypage/analysis?scope=closed|user）
  - closed＝自己クローズ（契約情報の営業担当が自分）、user＝自己ユーザー（営業担当か台数担当のどちらかが自分）の契約について、商材別・業種別の件数、平均粗利、
    1件あたり粗利、1契約あたり台数（同じ施設・同じ契約日の契約情報は、まとめて1契約と数える）、単月平均粗利・台数（最初の契約の月から今月まで）を返す
- - 落率＝受注社数 ÷ 商談件数（全期間）。受注社数＝契約情報がある施設の数（同じ施設は1社）、商談件数＝自分の「営業」の訪問記録の数（返事待ち対応は同じ商談の続きなので数えない）。
-   商材別は、受注社数＝その商材の契約がある施設の数、商談件数＝その商材を登録した営業の訪問記録の数（1つの商談に複数の商材を登録していれば、それぞれの商材で1件と数える。商材を選んでいない商談は、全体にだけ入る）。
-   商談件数が0なら落率は null（0〜1の割合で返す。画面で%にする）"""
+ - 落率＝受注した法人の数 ÷ 商談した法人の数（全期間）。商談した法人＝自分の「営業」の訪問記録がある法人（法人の登録がない施設は、その施設）。
+   受注した法人＝そのうち契約情報がある法人。商材別は、受注した法人＝その商材の契約がある商談先、商談した法人＝その商材を登録して訪問した法人（受注した法人を含む）。
+   商談した法人がなければ落率は null（0〜1の割合で返す。画面で%にする）"""
 from datetime import datetime, timedelta
 from math import ceil
 
@@ -33,7 +33,7 @@ from flask import jsonify, request
 
 from .agenda import agenda_items, month_days
 from .analytics import FIRST, SALES, SCHEDULING_STATUS, _day_bounds, _today, workday_overrides, workdays
-from .common import CT_UNITS_OWNER, JST, LIST_TYPE, audit
+from .common import CT_UNITS_OWNER, DEAL_KEY, FIRST_DEAL_OF_MONTH, JST, LIST_TYPE, audit
 from .context import ApiError, body, current_user, db
 from .org import assignments_on, department_tree
 from .routes import bp
@@ -90,7 +90,7 @@ def _actuals(d, ids, day_from, day_to):
               AND ct.contract_date::date >= %s AND ct.contract_date::date <= %s''', (ids, ids, ids, ids, day_from, day_to))
     out['gross_profit'], out['units'] = ct['gp'], ct['units']
     v = d.first(
-        '''SELECT COUNT(*) FILTER (WHERE vp.name = %s)::int AS deals, COUNT(*) FILTER (WHERE vp.name = %s)::int AS first_visits,
+        f'''SELECT COUNT(*) FILTER (WHERE vp.name = %s AND {FIRST_DEAL_OF_MONTH})::int AS deals, COUNT(*) FILTER (WHERE vp.name = %s)::int AS first_visits,
                   COUNT(*) FILTER (WHERE vp.name = %s AND cl.first_result = 'scheduled')::int AS scheduled_first
              FROM telema_call_logs cl JOIN telema_visit_purposes vp ON vp.id = cl.visit_purpose_id JOIN telema_companies c ON c.id = cl.company_id AND c.is_active = 1
             WHERE cl.is_active = 1 AND cl.record_type = 'visit' AND cl.user_id = ANY(%s) AND cl.called_at::timestamptz >= %s AND cl.called_at::timestamptz < %s''',
@@ -297,7 +297,7 @@ def mypage_analysis():
         raise ApiError(400, 'validation_error', '入力内容に誤りがあります（scope: closed / user のどちらかを指定してください）')
     who = 'ct.assigned_user_id = %s' if scope == 'closed' else '(ct.assigned_user_id = %s OR ct.units_user_id = %s)'
     rows = d.all(
-        f'''SELECT ct.company_id, ct.product_name AS product, ct.contract_date, ct.gross_profit, ct.units, ct.assigned_user_id, ct.units_user_id,
+        f'''SELECT ct.company_id, {DEAL_KEY} AS company_key, ct.product_name AS product, ct.contract_date, ct.gross_profit, ct.units, ct.assigned_user_id, ct.units_user_id,
                    COALESCE(NULLIF(btrim(c.industry), ''), %s) AS industry
               FROM telema_contracts ct JOIN telema_companies c ON c.id = ct.company_id AND c.is_active = 1
              WHERE ct.is_active = 1 AND {who} ORDER BY ct.contract_date, ct.id''', (NO_INDUSTRY, *([user['id']] * (1 if scope == 'closed' else 2))))
@@ -310,7 +310,7 @@ def mypage_analysis():
             r['units'] = None
 
     products, industries, months = {}, {}, {}
-    ordered = {'all': set(), 'by_product': {}}    # 受注社数（契約がある施設。同じ施設は1社）。全体と、商材別
+    ordered = {'all': set(), 'by_product': {}}    # 契約がある法人。全体と、商材別
     deals = {}      # 同じ施設・同じ契約日は1契約
     gp_sum = gp_n = 0
     units_sum = 0
@@ -322,8 +322,8 @@ def mypage_analysis():
             p['gp_n'] += 1
             gp_sum += r['gross_profit']
             gp_n += 1
-        ordered['all'].add(r['company_id'])
-        ordered['by_product'].setdefault(r['product'], set()).add(r['company_id'])
+        ordered['all'].add(r['company_key'])
+        ordered['by_product'].setdefault(r['product'], set()).add(r['company_key'])
         industries[r['industry']] = industries.get(r['industry'], 0) + 1
         m = months.setdefault(r['contract_date'][:7], {'month': r['contract_date'][:7], 'orders': 0, 'gross_profit': 0, 'units': 0})
         m['orders'] += 1
@@ -355,30 +355,34 @@ def mypage_analysis():
         series += [months[k] for k in sorted(months) if k > cur]
         n_months = len(series)
 
-    # 商談件数：自分の「営業」の訪問記録（全期間）。商材別は、記録に登録した商材ごと（商材の行がなければ記録の先頭の商材）
+    # 商談した法人：自分の「営業」の訪問記録（全期間）がある法人。商材別は、記録に登録した商材ごと（商材の行がなければ記録の先頭の商材）
     visit_where = '''cl.is_active = 1 AND cl.record_type = 'visit' AND cl.user_id = %s
                      AND cl.visit_purpose_id IN (SELECT id FROM telema_visit_purposes WHERE name = %s)
                      AND EXISTS (SELECT 1 FROM telema_companies c WHERE c.id = cl.company_id AND c.is_active = 1)'''
-    sales_visits = d.value(f'SELECT COUNT(*) FROM telema_call_logs cl WHERE {visit_where}', (user['id'], SALES))
-    visit_products = d.all(
-        f'''SELECT x.product, COUNT(DISTINCT x.id)::int AS deals FROM (
-                SELECT cl.id, i.product FROM telema_call_logs cl JOIN telema_call_items i ON i.call_id = cl.id WHERE {visit_where}
+    visited = {r['k'] for r in d.all(f'SELECT DISTINCT {DEAL_KEY} AS k FROM telema_call_logs cl JOIN telema_companies c ON c.id = cl.company_id WHERE {visit_where}', (user['id'], SALES))}
+    visited_by_product = {}
+    for r in d.all(
+            f'''SELECT DISTINCT x.product, x.k FROM (
+                SELECT {DEAL_KEY} AS k, i.product FROM telema_call_logs cl JOIN telema_companies c ON c.id = cl.company_id JOIN telema_call_items i ON i.call_id = cl.id WHERE {visit_where}
                 UNION ALL
-                SELECT cl.id, cl.sales_product FROM telema_call_logs cl
+                SELECT {DEAL_KEY}, cl.sales_product FROM telema_call_logs cl JOIN telema_companies c ON c.id = cl.company_id
                  WHERE {visit_where} AND NOT EXISTS (SELECT 1 FROM telema_call_items i WHERE i.call_id = cl.id)
-            ) x WHERE x.product IS NOT NULL AND btrim(x.product) <> '' GROUP BY x.product''', (user['id'], SALES, user['id'], SALES))
-    deals_by_product = {r['product']: r['deals'] for r in visit_products}
+            ) x WHERE x.product IS NOT NULL AND length(btrim(x.product)) > 0''', (user['id'], SALES, user['id'], SALES)):
+        visited_by_product.setdefault(r['product'], set()).add(r['k'])
+    # 受注した法人は、商談した法人のうち契約があるもの（訪問の記録がない、取り込んだ過去の契約は入れない）
+    won = ordered['all'] & visited
     product_rates = []
-    for name in set(deals_by_product) | set(ordered['by_product']):
-        n_deals, n_companies = deals_by_product.get(name, 0), len(ordered['by_product'].get(name, ()))
-        product_rates.append({'name': name, 'companies': n_companies, 'deals': n_deals, 'fall_rate': _avg(n_companies, n_deals)})
-    product_rates.sort(key=lambda p: (-p['deals'], -p['companies'], p['name']))
+    for name in set(visited_by_product) | set(ordered['by_product']):
+        won_p = ordered['by_product'].get(name, set()) & visited
+        deal_p = visited_by_product.get(name, set()) | won_p
+        product_rates.append({'name': name, 'companies': len(won_p), 'deal_companies': len(deal_p), 'fall_rate': _avg(len(won_p), len(deal_p))})
+    product_rates.sort(key=lambda p: (-p['deal_companies'], -p['companies'], p['name']))
 
     return jsonify({
         'scope': scope,
         'summary': {
             'orders': len(rows), 'deals': len(deals), 'gross_profit': gp_sum, 'units': units_sum, 'months': n_months,
-            'companies': len(ordered['all']), 'sales_visits': sales_visits, 'fall_rate': _avg(len(ordered['all']), sales_visits),
+            'companies': len(won), 'deal_companies': len(visited), 'fall_rate': _avg(len(won), len(visited)),
             'avg_gross_profit': _avg(gp_sum, gp_n),
             'units_per_deal': _avg(sum(deal_units), len(deal_units)),
             'monthly_gross_profit': _avg(gp_sum, n_months),

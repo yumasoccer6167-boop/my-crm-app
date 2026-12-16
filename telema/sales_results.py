@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import jsonify, request
 
-from .common import JST, jst_month_range
+from .common import DEAL_COMPANY, FIRST_DEAL_OF_MONTH, JST, jst_month_range
 from .context import ApiError, current_user, db
 from .calls import ITEMS_SELECT
 from .routes import bp
@@ -106,13 +106,15 @@ def sales_results():
                   LEFT JOIN telema_visit_purposes vp ON vp.id = cl.visit_purpose_id
                   JOIN telema_companies c ON c.id = cl.company_id
                  WHERE {base_clause}''', base_params)
-    # 営業結果管理の集計（同じく期間・担当者の中の全件）。商談は営業の訪問記録の数（返事待ち対応は同じ商談の続きなので数えない）、
+    # 営業結果管理の集計（同じく期間・担当者の中の全件）。商談は営業の訪問記録の数で、同じ月の同じ法人は1件（返事待ち対応は同じ商談の続きなので数えない）、
     # 契約は受注の記録の数（即決受注と、返事待ち対応の受注）。粗利・台数は受注の記録の合計（営業成績表と同じ）
     sales_summary = None
     if kind == 'sales':
         sales_summary = d.first(
-            f'''SELECT COUNT(*) FILTER (WHERE cl.record_type = 'visit')::int AS deals,
+            f'''SELECT COUNT(*) FILTER (WHERE cl.record_type = 'visit' AND {FIRST_DEAL_OF_MONTH})::int AS deals,
                        COUNT(*) FILTER (WHERE cl.sales_result = 'won')::int AS contracts,
+                       COUNT(DISTINCT {DEAL_COMPANY}) FILTER (WHERE cl.record_type = 'visit' OR cl.sales_result = 'won')::int AS deal_companies,
+                       COUNT(DISTINCT {DEAL_COMPANY}) FILTER (WHERE cl.sales_result = 'won')::int AS won_companies,
                        COALESCE(SUM(cl.sales_gross_profit) FILTER (WHERE cl.sales_result = 'won'), 0)::bigint AS gross_profit,
                        COALESCE(SUM(cl.sales_units) FILTER (WHERE cl.sales_result = 'won'), 0)::bigint AS units
                   FROM telema_call_logs cl
@@ -132,7 +134,7 @@ def sales_scorecard():
         f'''SELECT cl.user_id, COALESCE(u.display_name, '未設定') AS user_name,
                    COUNT(*) FILTER (WHERE vp.name = '初回訪問')::int AS first_visits,
                    COUNT(*) FILTER (WHERE vp.name = 'ユーザー訪問')::int AS user_visits,
-                   COUNT(*) FILTER (WHERE vp.name = '営業')::int AS sales_visits,
+                   COUNT(*) FILTER (WHERE vp.name = '営業' AND cl.record_type = 'visit' AND {FIRST_DEAL_OF_MONTH})::int AS sales_visits,
                    COUNT(*) FILTER (WHERE vp.name = '初回訪問' AND cl.first_result = 'scheduled')::int AS first_scheduled,
                    COUNT(*) FILTER (WHERE vp.name = '初回訪問' AND cl.first_result = 'no_prospect')::int AS first_no_prospect,
                    COUNT(*) FILTER (WHERE cl.record_type = 'visit' AND vp.name = '営業' AND cl.sales_result = 'won')::int AS won,
@@ -142,6 +144,8 @@ def sales_scorecard():
                    COUNT(*) FILTER (WHERE cl.record_type = 'visit' AND vp.name = '営業' AND cl.sales_result = 'waiting')::int AS waiting,
                    COUNT(*) FILTER (WHERE cl.record_type = 'visit' AND vp.name = '営業' AND cl.sales_result = 'ng')::int AS ng,
                    COUNT(*) FILTER (WHERE cl.record_type = 'visit' AND vp.name = '営業' AND cl.sales_result = 'resales')::int AS resales,
+                   COUNT(DISTINCT {DEAL_COMPANY}) FILTER (WHERE (cl.record_type = 'visit' AND vp.name = '営業') OR (cl.record_type = 'reply' AND cl.sales_result = 'won'))::int AS deal_companies,
+                   COUNT(DISTINCT {DEAL_COMPANY}) FILTER (WHERE cl.sales_result = 'won' AND (cl.record_type = 'reply' OR vp.name = '営業'))::int AS won_companies,
                    COALESCE(SUM(cl.sales_amount) FILTER (WHERE cl.sales_result = 'won'), 0)::bigint AS amount,
                    COALESCE(SUM(cl.sales_gross_profit) FILTER (WHERE cl.sales_result = 'won'), 0)::bigint AS gross_profit,
                    COALESCE(SUM(cl.sales_units) FILTER (WHERE cl.sales_result = 'won'), 0)::bigint AS units

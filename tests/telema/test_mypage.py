@@ -52,11 +52,14 @@ def test_不足数と週間_月間の目標に対する実績(client):
     assert contract('2026-03-11', 50_000, 1)[0] == 201
     assert contract('2026-02-27', 999_000, 9)[0] == 201                                        # 先月の分は入らない
     visit = lambda purpose, at, **kw: api(f'/companies/{co}/calls', {'record_type': 'visit', 'visit_method': 'visit', 'raw_note': 'x', 'visit_purpose_id': purposes[purpose], 'called_at': at, **kw})
-    for at in ('2026-03-09T01:00:00Z', '2026-03-09T02:00:00Z', '2026-03-10T01:00:00Z'):         # 今日より前の商談3件
-        assert visit('営業', at)[0] == 201
-    assert visit('営業', '2026-03-11T01:00:00Z')[0] == 201                                      # 今日の商談1件
+    def deal(n, at):     # 商談は同じ法人だと月に1件なので、商談ごとに別の施設
+        other_co = client.sql('INSERT INTO telema_companies (company_name, company_name_normalized) VALUES (%s, %s) RETURNING id', (f'商談先{n}', f'商談先{n}'))[0]['id']
+        return api(f'/companies/{other_co}/calls', {'record_type': 'visit', 'visit_method': 'visit', 'raw_note': 'x', 'visit_purpose_id': purposes['営業'], 'called_at': at})[0]
+    for n, at in enumerate(('2026-03-09T01:00:00Z', '2026-03-09T02:00:00Z', '2026-03-10T01:00:00Z')):         # 今日より前の商談3件
+        assert deal(n, at) == 201
+    assert deal(3, '2026-03-11T01:00:00Z') == 201                                               # 今日の商談1件
     assert visit('初回訪問', '2026-03-09T03:00:00Z', first_result='scheduled')[0] == 201 and visit('初回訪問', '2026-03-11T03:00:00Z')[0] == 201     # 初回訪問2件のうち、時間設定は1件
-    assert visit('営業', '2026-03-16T01:00:00Z')[0] == 201                                      # 来週の分は今週に入らない（今日より先）
+    assert deal(4, '2026-03-16T01:00:00Z') == 201                                      # 来週の分は今週に入らない（今日より先）
     for status, at in (('初回訪問時間設定', '2026-03-09T05:00:00Z'), ('時間設定成立', '2026-03-10T05:00:00Z')):
         assert api(f'/companies/{co}/calls', {'raw_note': 'x', 'called_at': at, 'result_status_id': client.status_id(status)})[0] == 201
 

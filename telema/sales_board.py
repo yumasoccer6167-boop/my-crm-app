@@ -5,7 +5,7 @@
  - 実数：契約情報（契約日がその月の初日〜今日／月末）の粗利・台数・契約数と、営業の「受注」の件数（即決受注＋返事待ち対応の受注）
  - 達成率：実数 ÷ 累計必要数（四捨五入後の数）。月間目標が0なら出さない。累計必要数が0のときは、実数も0なら0.0%、あれば出さない
  - 決アポ・担アポ：その月の架電のうち、結果が「初回訪問時間設定」か「アポ獲得」区分のもので、話した相手が決裁者／決裁者以外のもの（数値分析のテレアポと同じ定義）
- - 商談数：その月の、訪問の内容が「営業」の訪問記録の数。落ち率＝契約件数（受注の件数）÷ 商談数。商談数が0なら出さない
+ - 商談数：その月の、訪問の内容が「営業」の訪問記録の数（同じ担当者の同じ法人は、月に1件）。落ち率＝受注した法人の数 ÷ 商談した法人の数。商談した法人がなければ出さない
  （営業P残数・台数残数の現進捗＝実数−累計必要数、月末＝実数−月間目標。足し算の元になる数は画面側で出す）
  所属は、組織図の所属（集計の日時点）。営業（一般）は自分の行だけ"""
 from datetime import datetime, timedelta
@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from flask import jsonify, request
 
 from .agenda import month_days
-from .common import CT_UNITS_OWNER, JST
+from .common import CT_UNITS_OWNER, DEAL_COMPANY, FIRST_DEAL_OF_MONTH, JST
 from .analytics import _month_arg, workday_overrides, workdays
 from .context import current_user, db
 from .org import _today, assignments_on, department_tree
@@ -22,7 +22,7 @@ from .routes import bp
 from .validate import iso_utc
 
 SALES = '営業'
-KEYS = ('target_gp', 'target_units', 'need_gp', 'need_units', 'act_gp', 'act_units', 'contracts', 'orders', 'appo_dm', 'appo_staff', 'deals', 'ng')
+KEYS = ('target_gp', 'target_units', 'need_gp', 'need_units', 'act_gp', 'act_units', 'contracts', 'orders', 'appo_dm', 'appo_staff', 'deals', 'ng', 'deal_companies', 'won_companies')
 
 
 def _round(x):
@@ -44,7 +44,7 @@ def _add(a, b):
 def _row(kind, level, name, vals, **extra):
     return {'kind': kind, 'level': level, 'name': name, **vals, 'rate_gp': _rate(vals['act_gp'], vals['need_gp'], vals['target_gp']),
             'rate_units': _rate(vals['act_units'], vals['need_units'], vals['target_units']),
-            'rate_fall': round(vals['orders'] / vals['deals'] * 100, 1) if vals['deals'] else None, **extra}       # 落ち率＝契約件数 ÷ 商談件数
+            'rate_fall': round(vals['won_companies'] / vals['deal_companies'] * 100, 1) if vals['deal_companies'] else None, **extra}   # 落ち率＝受注した法人 ÷ 商談した法人
 
 
 @bp.get('/sales-board')
@@ -96,14 +96,16 @@ def sales_board():
                 vals[r['uid']]['orders'] = r['n']
         # 商談数（営業の訪問記録）と、NG（返事待ち対応のNGを含む）
         for r in d.all(
-                '''SELECT cl.user_id AS uid, COUNT(*) FILTER (WHERE cl.record_type = 'visit')::int AS deals,
-                          COUNT(*) FILTER (WHERE cl.sales_result = 'ng')::int AS ng
+                f'''SELECT cl.user_id AS uid, COUNT(*) FILTER (WHERE cl.record_type = 'visit' AND {FIRST_DEAL_OF_MONTH})::int AS deals,
+                          COUNT(*) FILTER (WHERE cl.sales_result = 'ng')::int AS ng,
+                          COUNT(DISTINCT {DEAL_COMPANY}) FILTER (WHERE cl.record_type = 'visit' OR cl.sales_result = 'won')::int AS deal_companies,
+                          COUNT(DISTINCT {DEAL_COMPANY}) FILTER (WHERE cl.sales_result = 'won')::int AS won_companies
                      FROM telema_call_logs cl JOIN telema_companies c ON c.id = cl.company_id AND c.is_active = 1
                      LEFT JOIN telema_visit_purposes vp ON vp.id = cl.visit_purpose_id
                     WHERE cl.is_active = 1 AND (cl.record_type = 'reply' OR (cl.record_type = 'visit' AND vp.name = %s))
                       AND cl.called_at >= %s AND cl.called_at < %s GROUP BY 1''', (SALES, start, end)):
             if r['uid'] in vals:
-                vals[r['uid']].update(deals=r['deals'], ng=r['ng'])
+                vals[r['uid']].update(deals=r['deals'], ng=r['ng'], deal_companies=r['deal_companies'], won_companies=r['won_companies'])
         # 決アポ・担アポ（テレアポの架電）
         for r in d.all(
                 '''SELECT cl.user_id AS uid, COUNT(*) FILTER (WHERE k.is_decision_maker = 1)::int AS dm,
