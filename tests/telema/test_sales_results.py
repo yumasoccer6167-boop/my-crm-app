@@ -143,3 +143,14 @@ def test_営業結果管理の商談件数_契約件数_粗利_台数は_期間�
     board = [x for x in client.api('/sales-board?month=2024-05')[1]['rows'] if x['kind'] == 'member' and x['user_id'] == me]
     assert (board[0]['deals'], board[0]['orders'], board[0]['rate_fall']) == (4, 3, 75.0)
     assert '営業落ち率 75%' in client.api(f'/daily-report?date=2024-05-31&user_ids={me}')[1]['text']
+
+
+def test_営業結果管理の一覧には法人名も出る(client):
+    p = {r['name']: r['id'] for r in client.api('/visit-purposes')[1]}
+    org = client.sql('INSERT INTO telema_organizations (name, name_normalized) VALUES (%s, %s) RETURNING id', ('学校法人結果会', '学校法人結果会'))[0]['id']
+    a, b = make_company(client, '法人名確認園A'), make_company(client, '法人名確認園B')
+    client.sql('UPDATE telema_companies SET organization_id = %s WHERE id = %s', (org, a))
+    visit(client, a, p['営業'], '2025-03-02T01:00:00Z', sales_result='ng')
+    visit(client, b, p['営業'], '2025-03-03T01:00:00Z', sales_result='ng')
+    items = client.api('/sales-results?kind=sales&date_from=2025-03-01&date_to=2025-03-31')[1]['items']
+    assert {i['company_name']: i['organization_name'] for i in items} == {'法人名確認園A': '学校法人結果会', '法人名確認園B': None}

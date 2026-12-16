@@ -610,6 +610,7 @@ export type SalesResultItem = {
   replied_result: SalesResult | null;
   company_id: number;
   company_name: string;
+  organization_name: string | null;
   called_at: string;
   user_id: number | null;
   user_name: string | null;

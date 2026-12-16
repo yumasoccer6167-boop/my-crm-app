@@ -79,7 +79,7 @@ def sales_results():
     clause = ' AND '.join(where)
     d = db()
     rows = d.all(
-        f'''SELECT cl.id, cl.record_type, cl.company_id, c.company_name, cl.called_at, cl.user_id, u.display_name AS user_name, cl.visit_method, cl.raw_note,
+        f'''SELECT cl.id, cl.record_type, cl.company_id, c.company_name, o.name AS organization_name, cl.called_at, cl.user_id, u.display_name AS user_name, cl.visit_method, cl.raw_note,
                    cl.sales_product, cl.sales_product_monthly, cl.sales_product_term, cl.sales_server_monthly, cl.sales_server_term, cl.sales_cashback,
                    cl.sales_result, cl.sales_followup_at, {ITEMS_SELECT},
                    cl.sales_amount, cl.sales_gross_profit, cl.sales_units, cl.first_result, cl.first_followup_at,
@@ -92,6 +92,7 @@ def sales_results():
               FROM telema_call_logs cl
               LEFT JOIN telema_visit_purposes vp ON vp.id = cl.visit_purpose_id
               JOIN telema_companies c ON c.id = cl.company_id
+              LEFT JOIN telema_organizations o ON o.id = c.organization_id
               LEFT JOIN users u ON u.id = cl.user_id
              WHERE {clause}
              ORDER BY cl.called_at DESC, cl.id DESC LIMIT {LIST_LIMIT + 1}''', params)

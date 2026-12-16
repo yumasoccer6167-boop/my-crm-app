@@ -6,7 +6,7 @@ import {
   Star, Camera, Upload, Download, Copy, BarChart,
   Sparkles, FileText, ClipboardList, CalendarDays,
   CheckSquare, Square, Mic, LayoutGrid, List,
-  Heart, Briefcase, AlertTriangle, PieChart, User, Link2, XCircle, PhoneCall, Trophy, TrendingUp, Target, Landmark, Swords, PhoneForwarded, EyeOff, Smartphone, Building2, ChevronLeft
+  Heart, Briefcase, AlertTriangle, PieChart, User, Link2, XCircle, PhoneCall, Trophy, TrendingUp, Target, Landmark, Swords, PhoneForwarded, EyeOff, Smartphone, Building2, ChevronLeft, Handshake
 } from 'lucide-react';
 
 import SuccessCasesView from './SuccessCases';
@@ -16,6 +16,7 @@ import HiddenItems from './HiddenItems';
 const TelemaApp = lazy(() => import('./telema/TelemaApp'));
 // 数値分析（営業結果・営業成績・数値分析・テレアポ）。テレマリストの集計画面を、左メニューの「数値分析」にまとめたもの
 const AnalyticsApp = lazy(() => import('./telema/AnalyticsApp'));
+const SalesResultsApp = lazy(() => import('./telema/SalesResultsApp'));
 // ユーザー分析（業種別・地域別・接点別）。旧「契約リスト」の場所
 const UserAnalysisApp = lazy(() => import('./telema/UserAnalysisApp'));
 // マイページ（数字の自己認識・自己分析）。プロフィールなどの個人設定は「個人設定」（旧マイページ）にある
@@ -2852,6 +2853,7 @@ const HIDEABLE_ITEMS = [
   { id: 'customers', label: '顧客リスト', kind: 'ページ' },
   { id: 'telema', label: 'テレマリスト', kind: 'ページ' },
   { id: 'recalls', label: '再コール', kind: 'ページ' },
+  { id: 'sales_results', label: '営業結果管理', kind: 'ページ' },
   { id: 'analytics', label: '数値分析', kind: 'ページ' },
   { id: 'daily_report', label: '日報', kind: 'ページ' },
   { id: 'user_analysis', label: 'ユーザー分析', kind: 'ページ' },
@@ -3028,6 +3030,7 @@ export default function App() {
     { id: 'customers', icon: <Users className="w-4 h-4" />, label: '顧客リスト' },
     { id: 'telema', icon: <PhoneCall className="w-4 h-4" />, label: 'テレマリスト' },
     { id: 'recalls', icon: <PhoneForwarded className="w-4 h-4" />, label: '再コール', badge: recallCount },
+    { id: 'sales_results', icon: <Handshake className="w-4 h-4" />, label: '営業結果管理' },
     { id: 'analytics', icon: <TrendingUp className="w-4 h-4" />, label: '数値分析' },
     { id: 'daily_report', icon: <ClipboardList className="w-4 h-4" />, label: '日報' },
     { id: 'user_analysis', icon: <PieChart className="w-4 h-4" />, label: 'ユーザー分析' },
@@ -3043,7 +3046,7 @@ export default function App() {
   const menuItems = allMenuItems.filter(m => !hiddenItems.includes(m.id));
 
   const titles = {
-    my_numbers: 'マイページ', customers: '顧客リスト', telema: 'テレマリスト', recalls: '再コール', analytics: '数値分析', daily_report: '日報', user_analysis: 'ユーザー分析', region_analysis: '地域分析', associations: '協会', competitors: '競合企業分析', success_cases: '事例管理',
+    my_numbers: 'マイページ', customers: '顧客リスト', telema: 'テレマリスト', recalls: '再コール', sales_results: '営業結果管理', analytics: '数値分析', daily_report: '日報', user_analysis: 'ユーザー分析', region_analysis: '地域分析', associations: '協会', competitors: '競合企業分析', success_cases: '事例管理',
     mypage: '個人設定', settings: '設定・管理', hidden_items: '非表示項目',
   };
 
@@ -3204,6 +3207,11 @@ export default function App() {
         {activeTab === 'recalls' && (
           <Suspense fallback={<p className="text-slate-400 font-semibold text-sm">読み込み中...</p>}>
             <RecallsApp onOpenCompany={(companyId) => { setTelemaRequest({ ts: Date.now(), companyId }); setActiveTab('telema'); }} />
+          </Suspense>
+        )}
+        {activeTab === 'sales_results' && (
+          <Suspense fallback={<p className="text-slate-400 font-semibold text-sm">読み込み中...</p>}>
+            <SalesResultsApp onOpenCompany={(companyId) => { setTelemaRequest({ ts: Date.now(), companyId }); setActiveTab('telema'); }} />
           </Suspense>
         )}
         {activeTab === 'analytics' && (

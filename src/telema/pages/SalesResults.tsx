@@ -33,7 +33,7 @@ const RESULT_BADGE: Record<SalesResult, string> = {
 };
 
 /** 営業結果：訪問記録を登録すると、営業結果管理・初回訪問結果管理・営業成績表に自動で反映される（ここでは登録しない） */
-export function SalesResults() {
+export function SalesResults({ salesOnly = false }: { salesOnly?: boolean }) {
   const { me, users } = useMasters();
   const today = todayJst();
   const [tab, setTab] = useState<Tab>("sales");
@@ -53,7 +53,8 @@ export function SalesResults() {
       <p className="text-sm text-slate-600">
         訪問記録を登録すると、自動でここに反映されます。{me.role === "sales" ? "自分の記録だけを表示しています。" : "全員分を表示しています。"}
       </p>
-      <div className="flex flex-wrap items-center gap-2">
+      {/* 左のメニューの「営業結果管理」から開いたときは、営業結果管理だけを出す */}
+      {!salesOnly && <div className="flex flex-wrap items-center gap-2">
         {TABS.map((t) => (
           <button
             key={t.value}
@@ -68,7 +69,7 @@ export function SalesResults() {
             {t.label}
           </button>
         ))}
-      </div>
+      </div>}
 
       <Card>
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -145,7 +146,7 @@ function ResultList({ kind, query }: { kind: "sales" | "first"; query: { date_fr
               <thead className="text-xs text-slate-500">
                 <tr className="border-b border-slate-200">
                   <th className="px-2 py-2 font-medium">訪問日時</th>
-                  <th className="px-2 py-2 font-medium">施設</th>
+                  <th className="px-2 py-2 font-medium">法人名／施設</th>
                   <th className="px-2 py-2 font-medium">担当</th>
                   {isSales ? (
                     <>
@@ -169,6 +170,7 @@ function ResultList({ kind, query }: { kind: "sales" | "first"; query: { date_fr
                   <tr key={r.id} className="border-b border-slate-100 align-top">
                     <td className="whitespace-nowrap px-2 py-2 tabular-nums text-slate-700">{fmtDateTime(r.called_at)}</td>
                     <td className="px-2 py-2">
+                      {r.organization_name && <div className="text-xs text-slate-500">{r.organization_name}</div>}
                       <Link to={`/companies/${r.company_id}`} className="font-medium text-indigo-700 hover:underline">
                         {r.company_name}
                       </Link>
